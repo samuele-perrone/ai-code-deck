@@ -11,6 +11,16 @@ provider interface, so others (Codex, Gemini) can be added without touching the 
 Unofficial; not affiliated with or endorsed by Anthropic or any other tool vendor.
 Formerly named ClaudeDeck.
 
+## Download
+
+**[Download the latest release](https://github.com/samuele-perrone/ai-code-deck/releases/latest)**
+(`AI-Code-Deck-<version>.dmg`), open it and drag AI Code Deck to Applications.
+
+- macOS 14 or later, Apple Silicon or Intel
+- Signed and notarised, so it opens without a warning
+- Needs [Claude Code](https://claude.com/claude-code) installed and signed in
+- Free and open source; it reads only local files and sends nothing anywhere
+
 ## Features
 
 - **Tabs that remember.** Each tab is tied to a session and resumes it with
@@ -45,8 +55,8 @@ Formerly named ClaudeDeck.
 ## Requirements
 
 - macOS 14 or later
-- Xcode (for the Swift toolchain)
 - Claude Code installed and on your shell `PATH` as `claude`
+- To build from source: Xcode (for the Swift toolchain)
 
 ## Build, install, test
 
