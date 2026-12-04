@@ -155,6 +155,10 @@ struct SidebarView: View {
 
             Divider()
             SelectionBar()
+            if model.selectedTab != nil {
+                Divider()
+                EditedPanel()
+            }
             Divider()
             UsagePanel(usage: model.usage)
         }
@@ -277,6 +281,140 @@ struct SelectionBar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
+    }
+}
+
+/// What the selected tab's session changed: files it edited and pages it
+/// published, newest first, so they can be opened for review.
+struct EditedPanel: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let items = model.editedItems
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { model.editedExpanded.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .bold))
+                        .rotationEffect(.degrees(model.editedExpanded ? 90 : 0))
+                    Text("EDITED IN THIS SESSION")
+                        .font(.caption2.weight(.semibold))
+                    Spacer()
+                    if !items.isEmpty {
+                        Text("\(items.count)")
+                            .font(.caption2)
+                            .monospacedDigit()
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Files this session edited and Artifacts it published. Edits made through shell commands are not listed.")
+
+            if model.editedExpanded {
+                if items.isEmpty {
+                    Text("Nothing edited yet")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 2)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(items) { item in
+                                EditedRow(item: item, cwd: model.selectedTab?.cwd ?? "")
+                            }
+                        }
+                    }
+                    .frame(maxHeight: min(CGFloat(items.count) * 22, 154))
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct EditedRow: View {
+    @EnvironmentObject var model: AppModel
+    let item: EditedItem
+    let cwd: String
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: item.kind == .link ? "globe" : "doc.text")
+                .foregroundStyle(item.kind == .link ? Color.accentColor : Color.secondary)
+                .frame(width: 14)
+            Text(item.displayTitle)
+                .lineLimit(1)
+                .strikethrough(item.missing)
+                .foregroundStyle(item.missing ? .secondary : .primary)
+            if let folder {
+                Text(folder)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            Spacer(minLength: 4)
+            if let date = item.date {
+                Text(date, format: .relative(presentation: .named))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+        .font(.caption)
+        .frame(height: 22)
+        .padding(.horizontal, 4)
+        .background(RoundedRectangle(cornerRadius: 4).fill(hovering ? Color.primary.opacity(0.07) : .clear))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture {
+            if NSEvent.modifierFlags.contains(.option) {
+                model.revealEdited(item)
+            } else {
+                model.openEdited(item)
+            }
+        }
+        .help(helpText)
+        .contextMenu {
+            switch item.kind {
+            case .file:
+                Button("Open") { model.openEdited(item) }.disabled(item.missing)
+                Button("Reveal in Finder") { model.revealEdited(item) }.disabled(item.missing)
+                Button("Copy Path") { copy(item.location) }
+            case .link:
+                Button("Open in Browser") { model.openEdited(item) }
+                Button("Copy Link") { copy(item.location) }
+            }
+        }
+    }
+
+    /// The file's folder, relative to the session's folder when inside it.
+    private var folder: String? {
+        guard item.kind == .file else { return nil }
+        let dir = URL(fileURLWithPath: item.location).deletingLastPathComponent().path
+        if dir == cwd { return nil }
+        if !cwd.isEmpty, dir.hasPrefix(cwd + "/") { return String(dir.dropFirst(cwd.count + 1)) }
+        return abbreviatePath(dir)
+    }
+
+    private var helpText: String {
+        switch item.kind {
+        case .file:
+            if item.missing { return "\(abbreviatePath(item.location)) (no longer exists)" }
+            return "\(abbreviatePath(item.location))\nClick to open, ⌥-click to reveal in Finder"
+        case .link:
+            return "\(item.location)\nClick to open in the browser"
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 

@@ -34,6 +34,13 @@ Formerly named ClaudeDeck.
   the transcript and its side files to the Trash.
 - **Safety.** Sessions running in another terminal show an orange bolt; opening one
   asks first and delete skips them.
+- **Edited in this session.** A panel under the session list shows what the
+  selected tab's session has changed, newest first: files Claude edited or created,
+  and claude.ai Artifacts it published. Click a file to open it in its default app
+  (⌥-click reveals it in Finder), or an Artifact to open it in the browser, so you
+  can review the work while the session keeps going. Scripts and executables are
+  revealed in Finder rather than opened, so a click never runs anything. Deleted
+  files are struck through. Right-click to copy a path or link.
 - **Usage panel.** Replies and tokens for today and the last 7 days, counted from
   the local transcripts (including subagents). This is not the plan-limit
   percentage shown by `/usage`.
@@ -109,6 +116,7 @@ confine the agents the app runs.
 | `Claude/ClaudeProvider.swift` | Claude Code as a provider |
 | `Claude/ClaudeSessionScanner.swift` | Reads Claude session metadata and live-process files |
 | `Claude/ClaudeUsageScanner.swift` | Incremental token counting from Claude transcripts |
+| `Claude/ClaudeEditScanner.swift` | Incremental listing of the files and Artifacts a session changed |
 | `Permissions.swift` | Settings page for macOS privacy permissions |
 | `Models.swift` | Plain data types and file locations |
 
@@ -116,7 +124,9 @@ What it reads from Claude Code (all local, nothing is sent anywhere):
 
 - `~/.claude/projects/<project>/<session-id>.jsonl` — one transcript per session.
   The app picks out the first `cwd`, the last `ai-title` and the last `last-prompt`
-  record, and sums `message.usage` on `assistant` records.
+  record, and sums `message.usage` on `assistant` records. For the selected tab's
+  session it also reads the `file_path` of file-editing tool calls and the link of
+  each published Artifact, keeping only calls whose result was not an error.
 - `~/.claude/sessions/<pid>.json` — one file per running `claude` process, giving its
   current session id and busy/idle status.
 
@@ -139,6 +149,10 @@ Renames and statuses live only in `state.json`; transcripts are never modified.
 Session keys are the bare id for Claude and `<provider>:<id>` for everything else.
 
 ## Known limitations
+
+- "Edited in this session" only sees changes made through Claude's file tools
+  (Edit, Write, MultiEdit, NotebookEdit) and the Artifact tool. Files changed by a
+  shell command the agent ran (`sed`, a script, a code generator) are not listed.
 
 - The transcript and live-process formats are not documented interfaces. A Claude
   Code update can break the sidebar or usage panel; the terminal tabs keep working.

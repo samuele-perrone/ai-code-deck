@@ -29,6 +29,10 @@ struct ClaudeProvider: SessionProvider {
         UsageScanner.scan(cache: &cache, now: now)
     }
 
+    func editedItems(for session: SessionInfo) -> [EditedItem] {
+        ClaudeEditScanner.items(transcript: URL(fileURLWithPath: session.path), cwd: session.cwd)
+    }
+
     func sidecars(for session: SessionInfo) -> [URL] {
         // The subagent folder next to the transcript, and an editor plugin's marker.
         [URL(fileURLWithPath: session.path).deletingPathExtension(),
