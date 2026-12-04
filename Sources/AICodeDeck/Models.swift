@@ -90,36 +90,16 @@ struct PersistedState: Codable {
     var names: [String: String]?
 }
 
-/// Something a session changed: a file on disk, or a page at a URL (such as
-/// a published claude.ai Artifact).
-struct EditedItem: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case file, link }
-
-    var kind: Kind
-    /// Absolute file path, or the URL.
-    var location: String
+/// A page a session refers to, such as a claude.ai Artifact or Doc.
+struct SessionLink: Codable, Hashable, Identifiable {
+    var url: String
+    /// Empty when the session never named it.
     var title: String
-    /// When the session last changed it.
+    /// When the session last mentioned it.
     var date: Date?
-    /// A file that no longer exists. Worked out when listing, not stored.
-    var missing = false
 
-    var id: String { location }
-
-    var displayTitle: String {
-        if !title.isEmpty { return title }
-        return kind == .file ? URL(fileURLWithPath: location).lastPathComponent : "Untitled artifact"
-    }
-
-    /// The same item changed again: keep the first title it was given and the latest date.
-    func merging(_ other: EditedItem) -> EditedItem {
-        var result = self
-        if result.title.isEmpty { result.title = other.title }
-        if let d = other.date, d > (result.date ?? .distantPast) { result.date = d }
-        return result
-    }
-
-    private enum CodingKeys: String, CodingKey { case kind, location, title, date }
+    var id: String { url }
+    var displayTitle: String { title.isEmpty ? "Artifact" : title }
 }
 
 struct LiveSession {

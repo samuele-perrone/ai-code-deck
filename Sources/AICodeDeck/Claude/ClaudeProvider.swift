@@ -29,8 +29,8 @@ struct ClaudeProvider: SessionProvider {
         UsageScanner.scan(cache: &cache, now: now)
     }
 
-    func editedItems(for session: SessionInfo) -> [EditedItem] {
-        ClaudeEditScanner.items(transcript: URL(fileURLWithPath: session.path), cwd: session.cwd)
+    func links(for session: SessionInfo) -> [SessionLink] {
+        ClaudeLinkScanner.links(transcript: URL(fileURLWithPath: session.path))
     }
 
     func sidecars(for session: SessionInfo) -> [URL] {

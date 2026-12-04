@@ -37,13 +37,14 @@ protocol SessionProvider: Sendable {
     /// Extra files that belong to a session and go to the Trash with it.
     func sidecars(for session: SessionInfo) -> [URL]
 
-    /// Files and pages the session changed, newest first. Called often for
-    /// the selected tab's session, so it should only read what is new.
-    func editedItems(for session: SessionInfo) -> [EditedItem]
+    /// Pages the session refers to (published, opened or pasted), most
+    /// recently mentioned first. Called for every session on each refresh,
+    /// so it should only read what is new.
+    func links(for session: SessionInfo) -> [SessionLink]
 }
 
 extension SessionProvider {
-    func editedItems(for session: SessionInfo) -> [EditedItem] { [] }
+    func links(for session: SessionInfo) -> [SessionLink] { [] }
     func liveSessions() -> [LiveSession] { [] }
     func scanUsage(cache: inout [String: UsageScanner.FileUsage], now: Date) -> UsageSummary? { nil }
     func sidecars(for session: SessionInfo) -> [URL] { [] }

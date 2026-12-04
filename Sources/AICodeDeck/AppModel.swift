@@ -12,16 +12,11 @@ final class AppModel: ObservableObject {
     @Published var renaming: SessionInfo?
     @Published var renameText = ""
     @Published var tabs: [TerminalTab] = []
-    @Published var selectedTabID: UUID? {
-        didSet { if selectedTabID != oldValue { refreshEdited() } }
-    }
+    @Published var selectedTabID: UUID?
     @Published var liveElsewhere: Set<String> = []
     @Published var usage = UsageSummary()
-    /// What the selected tab's session changed, newest first.
-    @Published var editedItems: [EditedItem] = []
-    @Published var editedExpanded: Bool = (UserDefaults.standard.object(forKey: "editedExpanded") as? Bool) ?? true {
-        didSet { UserDefaults.standard.set(editedExpanded, forKey: "editedExpanded") }
-    }
+    /// Pages each session refers to, by session key, most recent first.
+    @Published var links: [String: [SessionLink]] = [:]
 
     @Published var filter: SessionFilter = .active
     @Published var search = ""
@@ -36,8 +31,6 @@ final class AppModel: ObservableObject {
     private var scanning = false
     private var usageCache: [String: [String: UsageScanner.FileUsage]] = [:]
     private var usageScanning = false
-    private var editScanning = false
-    private var editRescan = false
     private var timer: Timer?
     private var tick = 0
 
@@ -61,7 +54,6 @@ final class AppModel: ObservableObject {
         refreshSessions()
         refreshUsage()
         pollLive()
-        refreshEdited()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.onTick() }
         }
@@ -278,7 +270,6 @@ final class AppModel: ObservableObject {
     private func onTick() {
         tick += 1
         pollLive()
-        refreshEdited()
         if tick % 3 == 0 { refreshSessions() }
         if tick % 5 == 0 { refreshUsage() }
     }
@@ -310,7 +301,6 @@ final class AppModel: ObservableObject {
         if changed {
             objectWillChange.send()
             save()
-            refreshEdited()
         }
     }
 
@@ -327,16 +317,21 @@ final class AppModel: ObservableObject {
                 working[provider.id] = own
             }
             let sorted = found.sorted { $0.modified > $1.modified }
+            var collected: [String: [SessionLink]] = [:]
+            for s in sorted {
+                let found = Providers.named(s.provider).links(for: s)
+                if !found.isEmpty { collected[s.id] = found }
+            }
+            let links = collected
             let updated = working
             let data = try? JSONEncoder().encode(updated)
             await MainActor.run {
                 self.scanning = false
                 self.scanCache = updated
+                if links != self.links { self.links = links }
                 if sorted != self.sessions {
                     self.sessions = sorted
                     if let data { try? data.write(to: AppPaths.scanCache, options: .atomic) }
-                    // A new tab's session appears in the list only once it is on disk.
-                    self.refreshEdited()
                 }
             }
         }
@@ -369,79 +364,12 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: Edited in this session
+    // MARK: Links
 
-    /// Re-reads what the selected tab's session changed. Providers read only
-    /// what was appended since the last pass, so this is cheap to call often.
-    func refreshEdited() {
-        guard let tab = selectedTab, let session = session(tab.sessionKey) else {
-            if !editedItems.isEmpty { editedItems = [] }
-            return
-        }
-        if editScanning {
-            editRescan = true
-            return
-        }
-        editScanning = true
-        let provider = tab.provider
-        let key = session.id
-        Task.detached(priority: .utility) {
-            let items = provider.editedItems(for: session)
-            await MainActor.run {
-                self.editScanning = false
-                // The tab or its session may have changed while scanning.
-                if self.selectedTab?.sessionKey == key, items != self.editedItems {
-                    self.editedItems = items
-                }
-                if self.editRescan {
-                    self.editRescan = false
-                    self.refreshEdited()
-                }
-            }
-        }
-    }
-
-    /// Opens a changed file in its default app, or a page in the browser.
-    /// Files that would run when opened (scripts, executables, anything a
-    /// terminal would open) are shown in Finder instead.
-    func openEdited(_ item: EditedItem) {
-        switch item.kind {
-        case .link:
-            guard let url = URL(string: item.location), url.scheme == "https" else { return }
-            NSWorkspace.shared.open(url)
-        case .file:
-            let url = URL(fileURLWithPath: item.location)
-            guard FileManager.default.fileExists(atPath: url.path) else { return }
-            if Self.runsWhenOpened(url) {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            } else {
-                NSWorkspace.shared.open(url)
-            }
-        }
-    }
-
-    func revealEdited(_ item: EditedItem) {
-        guard item.kind == .file else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.location)])
-    }
-
-    nonisolated private static let terminalApps: Set<String> = [
-        "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
-    ]
-
-    nonisolated static func runsWhenOpened(_ url: URL) -> Bool {
-        let fm = FileManager.default
-        var isDir: ObjCBool = false
-        if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { return false }
-        if fm.isExecutableFile(atPath: url.path) { return true }
-        if ["command", "tool", "app", "terminal", "workflow", "pkg", "dmg"].contains(url.pathExtension.lowercased()) {
-            return true
-        }
-        if let app = NSWorkspace.shared.urlForApplication(toOpen: url),
-           let id = Bundle(url: app)?.bundleIdentifier,
-           terminalApps.contains(id) || id == Bundle.main.bundleIdentifier {
-            return true
-        }
-        return false
+    /// Opens a page a session refers to in the browser. Only https links are
+    /// opened; providers hand over nothing else.
+    func openLink(_ link: SessionLink) {
+        guard let url = URL(string: link.url), url.scheme == "https" else { return }
+        NSWorkspace.shared.open(url)
     }
 }
