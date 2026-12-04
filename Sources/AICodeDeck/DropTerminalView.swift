@@ -2,11 +2,11 @@ import AppKit
 import SwiftTerm
 
 /// The terminal view, plus drag and drop: dropping files or images types
-/// their paths into the terminal, which is how Claude Code picks up images.
+/// their paths into the terminal, which is how coding agents pick up images.
 final class DropTerminalView: LocalProcessTerminalView {
     private static let dropsDir: URL = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ClaudeDeck/drops")
+            .appendingPathComponent("AICodeDeck/drops")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }()

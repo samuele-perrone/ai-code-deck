@@ -2,12 +2,12 @@ import SwiftUI
 import AppKit
 
 @main
-struct ClaudeDeckApp: App {
+struct AICodeDeckApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        Window("ClaudeDeck", id: "main") {
+        Window("AI Code Deck", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 900, minHeight: 500)

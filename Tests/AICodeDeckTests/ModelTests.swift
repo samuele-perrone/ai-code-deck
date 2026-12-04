@@ -1,5 +1,5 @@
 import XCTest
-@testable import ClaudeDeck
+@testable import AICodeDeck
 
 final class ModelTests: XCTestCase {
     func testFilterMatchesStatus() {

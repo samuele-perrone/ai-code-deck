@@ -1,11 +1,15 @@
-# ClaudeDeck
+# AI Code Deck
 
-A small native macOS app for working with [Claude Code](https://claude.com/claude-code)
-sessions. Each tab is a real terminal running `claude`, and every tab resumes its
-session when the app reopens. A sidebar lists every session on the Mac so old work
-can be renamed, marked completed, archived or deleted.
+A small native macOS app for working with coding-agent sessions. Each tab is a real
+terminal running the agent, and every tab resumes its session when the app reopens.
+A sidebar lists every session on the Mac so old work can be renamed, marked
+completed, archived or deleted.
 
-Unofficial; not affiliated with or endorsed by Anthropic.
+Today it supports [Claude Code](https://claude.com/claude-code). Tools sit behind a
+provider interface, so others (Codex, Gemini) can be added without touching the rest.
+
+Unofficial; not affiliated with or endorsed by Anthropic or any other tool vendor.
+Formerly named ClaudeDeck.
 
 ## Features
 
@@ -25,7 +29,7 @@ Unofficial; not affiliated with or endorsed by Anthropic.
   percentage shown by `/usage`.
 - **Drag and drop.** Dropping files or images on a tab types their paths into the
   prompt. Images without a file behind them are saved to
-  `~/Library/Caches/ClaudeDeck/drops` first.
+  `~/Library/Caches/AICodeDeck/drops` first.
 - **Permissions page** (⌘,) showing which macOS privacy permissions the app holds.
 
 | Shortcut | Action |
@@ -47,7 +51,7 @@ Unofficial; not affiliated with or endorsed by Anthropic.
 ## Build, install, test
 
 ```
-./build.sh      # release build → ~/Applications/ClaudeDeck.app, signed
+./build.sh      # release build → ~/Applications/AI Code Deck.app, signed
 swift test      # unit tests
 ```
 
@@ -61,13 +65,15 @@ Quit the app before rebuilding and reopen it afterwards.
 
 | File | Role |
 | --- | --- |
-| `ClaudeDeckApp.swift` | App entry, menus, keyboard shortcuts |
+| `AICodeDeckApp.swift` | App entry, menus, keyboard shortcuts |
 | `AppModel.swift` | All app state: sessions, tabs, statuses, names, polling, persistence |
 | `Views.swift` | Sidebar, tab bar, terminal pane, usage panel |
 | `TerminalTab.swift` | One tab: a terminal view plus its `claude` process |
 | `DropTerminalView.swift` | Terminal view subclass adding drag and drop |
-| `SessionScanner.swift` | Reads session metadata and the live-process files |
-| `UsageScanner.swift` | Incremental token counting from transcripts |
+| `SessionProvider.swift` | The interface each supported tool implements, and the list of tools |
+| `Claude/ClaudeProvider.swift` | Claude Code as a provider |
+| `Claude/ClaudeSessionScanner.swift` | Reads Claude session metadata and live-process files |
+| `Claude/ClaudeUsageScanner.swift` | Incremental token counting from Claude transcripts |
 | `Permissions.swift` | Settings page for macOS privacy permissions |
 | `Models.swift` | Plain data types and file locations |
 
@@ -79,12 +85,23 @@ What it reads from Claude Code (all local, nothing is sent anywhere):
 - `~/.claude/sessions/<pid>.json` — one file per running `claude` process, giving its
   current session id and busy/idle status.
 
-What it stores, in `~/Library/Application Support/ClaudeDeck/`:
+What it stores, in `~/Library/Application Support/AICodeDeck/`:
 
-- `state.json` — open tabs, session statuses, custom names
+- `state.json` — open tabs, session statuses, custom names (copied over once from
+  the old `ClaudeDeck` folder if present)
 - `scan-cache.json`, `usage-cache.json` — caches, safe to delete
 
 Renames and statuses live only in `state.json`; transcripts are never modified.
+
+## Adding a tool
+
+1. Add a type conforming to `SessionProvider` (see `Claude/ClaudeProvider.swift`).
+   Only listing sessions, checking one exists, making a new id and the launch
+   command are required; live status, usage and side files are optional.
+2. Give its `SessionInfo` values `id: key(for: sessionId)` and its own `provider` id.
+3. Add it to `Providers.all`.
+
+Session keys are the bare id for Claude and `<provider>:<id>` for everything else.
 
 ## Known limitations
 
@@ -98,8 +115,9 @@ Renames and statuses live only in `state.json`; transcripts are never modified.
 ## Not done yet
 
 - Plan-limit usage (5-hour and weekly percentages).
-- Support for other coding agents (Codex, Gemini) behind a common provider interface,
-  and a tool-neutral name.
+- Providers for other coding agents (Codex, Gemini). Each needs a look at that
+  tool's real session files first. With more than one provider the sidebar also
+  needs a tool badge and filter, and "New session" needs to ask which tool.
 - Public distribution: Developer ID signing with the hardened runtime, notarisation,
   a release script, in-app updates. The Mac App Store is not possible because the
   app cannot run sandboxed.

@@ -47,6 +47,8 @@ enum SessionScanner {
     private static func parse(file: URL, projectDir: String, modified: Date, size: Int64) -> SessionInfo {
         var info = SessionInfo(
             id: file.deletingPathExtension().lastPathComponent,
+            provider: ClaudeProvider.identifier,
+            sessionId: file.deletingPathExtension().lastPathComponent,
             path: file.path,
             projectDir: projectDir,
             cwd: "",

@@ -45,7 +45,7 @@ struct ContentView: View {
             Button("Open Anyway") { model.open(session, evenIfLive: true) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Opening it here as well means two Claude processes write to the same transcript. Close it in the other terminal first if you can.")
+            Text("Opening it here as well means two processes write to the same transcript. Close it in the other terminal first if you can.")
         }
         .alert(
             "Rename session",
@@ -58,7 +58,7 @@ struct ContentView: View {
             Button("Rename") { model.commitRename() }
             Button("Cancel", role: .cancel) { model.renaming = nil }
         } message: {
-            Text("Leave it empty to go back to Claude's own title.")
+            Text("Leave it empty to go back to the tool's own title.")
         }
         .alert(
             "Some sessions were not deleted",
@@ -463,7 +463,7 @@ struct TerminalHost: NSViewRepresentable {
         ])
         let tab = self.tab
         DispatchQueue.main.async {
-            // Start after layout, so claude sees the real window size.
+            // Start after layout, so the tool sees the real window size.
             container.layoutSubtreeIfNeeded()
             tab.startIfNeeded()
             terminal.window?.makeFirstResponder(terminal)

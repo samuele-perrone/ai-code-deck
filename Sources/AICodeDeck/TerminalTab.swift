@@ -1,12 +1,13 @@
 import AppKit
 import SwiftTerm
 
-/// One tab: a terminal view plus the `claude` process running inside it.
+/// One tab: a terminal view plus the coding-agent process running inside it.
 /// The view lives as long as the tab does, so switching tabs never loses output.
 @MainActor
 final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessTerminalViewDelegate {
     let id: UUID
     let cwd: String
+    let provider: any SessionProvider
     @Published var sessionId: String
     @Published var busy = false
     @Published var exitMessage: String?
@@ -22,6 +23,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
     init(state: TabState, model: AppModel) {
         self.id = state.id
         self.cwd = state.cwd
+        self.provider = Providers.named(state.provider)
         self.sessionId = state.sessionId
         self.model = model
         self.view = DropTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
@@ -34,9 +36,12 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
         view.processDelegate = self
     }
 
-    var state: TabState { TabState(id: id, sessionId: sessionId, cwd: cwd) }
+    var state: TabState { TabState(id: id, sessionId: sessionId, cwd: cwd, provider: provider.id) }
 
-    /// PID of the claude process, or 0 when nothing is running.
+    /// The app-wide key of the session this tab is on.
+    var sessionKey: String { provider.key(for: sessionId) }
+
+    /// PID of the tool's process, or 0 when nothing is running.
     var pid: Int32 { running ? view.process.shellPid : 0 }
 
     func startIfNeeded() {
@@ -55,16 +60,16 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
         }
 
         // Resume when the session is already on disk; otherwise start a new
-        // session under the ID this tab was given, so the tab can find it later.
-        let flag = SessionScanner.sessionFileExists(sessionId) ? "--resume" : "--session-id"
-        let command = "exec claude \(flag) \(sessionId)"
+        // one under the id this tab was given, so the tab can find it later.
+        let resume = provider.sessionExists(sessionId)
+        let command = "exec " + provider.command(sessionId: sessionId, resume: resume)
 
         var env = ProcessInfo.processInfo.environment.filter { key, _ in
             !key.hasPrefix("CLAUDE_CODE") && key != "CLAUDECODE"
         }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
-        env["TERM_PROGRAM"] = "ClaudeDeck"
+        env["TERM_PROGRAM"] = "AICodeDeck"
         if env["LANG"] == nil { env["LANG"] = "en_GB.UTF-8" }
 
         // A login + interactive shell, so PATH matches what Terminal would give.
@@ -104,13 +109,13 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
             model?.closeTab(id)
         } else {
             let code = exitCode.map { "exit code \($0)" } ?? "killed by a signal"
-            exitMessage = "Claude stopped (\(code))."
+            exitMessage = "\(provider.name) stopped (\(code))."
         }
     }
 
     func processFailedToStart(source: TerminalView, error: LocalProcessError) {
         running = false
-        exitMessage = "Could not start Claude: \(error)"
+        exitMessage = "Could not start \(provider.name): \(error)"
     }
 }
 

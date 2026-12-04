@@ -2,22 +2,22 @@
 import PackageDescription
 
 let package = Package(
-    name: "ClaudeDeck",
+    name: "AICodeDeck",
     platforms: [.macOS(.v14)],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.2.0")
     ],
     targets: [
         .executableTarget(
-            name: "ClaudeDeck",
+            name: "AICodeDeck",
             dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")],
-            path: "Sources/ClaudeDeck",
+            path: "Sources/AICodeDeck",
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
         .testTarget(
-            name: "ClaudeDeckTests",
-            dependencies: ["ClaudeDeck"],
-            path: "Tests/ClaudeDeckTests"
+            name: "AICodeDeckTests",
+            dependencies: ["AICodeDeck"],
+            path: "Tests/AICodeDeckTests"
         )
     ]
 )

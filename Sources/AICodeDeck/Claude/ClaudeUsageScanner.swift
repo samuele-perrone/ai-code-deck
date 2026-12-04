@@ -34,6 +34,22 @@ struct UsageSummary: Equatable {
     var week: DayUsage {
         days.reduce(into: DayUsage()) { $0.add($1.usage) }
     }
+
+    /// Adds up the summaries of several providers, day by day.
+    static func merged(_ parts: [UsageSummary]) -> UsageSummary {
+        guard var result = parts.first else { return UsageSummary() }
+        for part in parts.dropFirst() {
+            for day in part.days {
+                if let i = result.days.firstIndex(where: { $0.id == day.id }) {
+                    result.days[i].usage.add(day.usage)
+                } else {
+                    result.days.append(day)
+                }
+            }
+        }
+        result.days.sort { $0.id < $1.id }
+        return result
+    }
 }
 
 /// Adds up token usage from the assistant replies recorded in the transcripts

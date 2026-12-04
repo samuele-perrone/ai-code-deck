@@ -73,13 +73,13 @@ final class PermissionsModel: ObservableObject {
               detail: "Every file on this Mac, including other apps' data.",
               symbol: "internaldrive", pane: "Privacy_AllFiles"),
         .init(service: "kTCCServiceSystemPolicyDesktopFolder", name: "Desktop folder",
-              detail: "Asked when Claude reads or lists something in ~/Desktop.",
+              detail: "Asked when an agent reads or lists something in ~/Desktop.",
               symbol: "menubar.dock.rectangle", pane: "Privacy_FilesAndFolders", probe: home + "/Desktop"),
         .init(service: "kTCCServiceSystemPolicyDocumentsFolder", name: "Documents folder",
-              detail: "Asked when Claude reads or lists something in ~/Documents.",
+              detail: "Asked when an agent reads or lists something in ~/Documents.",
               symbol: "doc", pane: "Privacy_FilesAndFolders", probe: home + "/Documents"),
         .init(service: "kTCCServiceSystemPolicyDownloadsFolder", name: "Downloads folder",
-              detail: "Asked when Claude reads or lists something in ~/Downloads.",
+              detail: "Asked when an agent reads or lists something in ~/Downloads.",
               symbol: "arrow.down.circle", pane: "Privacy_FilesAndFolders", probe: home + "/Downloads"),
         .init(service: "kTCCServiceSystemPolicyRemovableVolumes", name: "Removable volumes",
               detail: "External disks and USB sticks.",
@@ -112,7 +112,7 @@ final class PermissionsModel: ObservableObject {
     ]
 
     func refresh() {
-        let bundleID = Bundle.main.bundleIdentifier ?? "local.claudedeck"
+        let bundleID = Bundle.main.bundleIdentifier ?? "local.aicodedeck"
         let bundlePath = Bundle.main.bundlePath
         let userDB = Self.home + "/Library/Application Support/com.apple.TCC/TCC.db"
         let systemDB = "/Library/Application Support/com.apple.TCC/TCC.db"
@@ -260,7 +260,7 @@ struct PermissionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Claude and the commands it runs live inside ClaudeDeck, so macOS counts their file and system access as ClaudeDeck's. That is why the prompts you saw named this app.")
+            Text("The coding agents and the commands they run live inside AI Code Deck, so macOS counts their file and system access as AI Code Deck's. That is why the prompts you saw named this app.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

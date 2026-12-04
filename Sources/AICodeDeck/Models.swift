@@ -43,9 +43,14 @@ enum SessionFilter: String, CaseIterable, Identifiable {
     }
 }
 
-/// One Claude Code session, read from ~/.claude/projects/<project>/<id>.jsonl
+/// One session of a coding-agent tool, as found on disk by its provider.
 struct SessionInfo: Identifiable, Hashable, Codable {
+    /// App-wide unique key (see `sessionKey`).
     var id: String
+    /// Which `SessionProvider` this session belongs to.
+    var provider: String
+    /// The tool's own id for the session, used to resume it.
+    var sessionId: String
     var path: String
     var projectDir: String
     var cwd: String
@@ -73,13 +78,15 @@ struct TabState: Codable, Identifiable {
     var id: UUID
     var sessionId: String
     var cwd: String
+    /// Optional so state saved before other tools were supported still loads.
+    var provider: String?
 }
 
 struct PersistedState: Codable {
     var statuses: [String: SessionStatus] = [:]
     var tabs: [TabState] = []
     var selectedTab: UUID?
-    /// Names given in ClaudeDeck. Optional so older state files still load.
+    /// Names given in the app. Optional so older state files still load.
     var names: [String: String]?
 }
 
@@ -103,8 +110,16 @@ enum AppPaths {
 
     static let support: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let dir = base.appendingPathComponent("ClaudeDeck")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = base.appendingPathComponent("AICodeDeck")
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: dir.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            // Carry tabs, statuses and names over from the app's previous name.
+            let old = base.appendingPathComponent("ClaudeDeck/state.json")
+            if fm.fileExists(atPath: old.path) {
+                try? fm.copyItem(at: old, to: dir.appendingPathComponent("state.json"))
+            }
+        }
         return dir
     }()
     static let state = support.appendingPathComponent("state.json")

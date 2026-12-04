@@ -24,18 +24,19 @@ final class AppModel: ObservableObject {
     @Published var pendingLiveOpen: SessionInfo?
     @Published var notice: String?
 
-    private var scanCache: [String: SessionScanner.CacheEntry] = [:]
+    // Both caches are kept per provider id.
+    private var scanCache: [String: [String: SessionScanner.CacheEntry]] = [:]
     private var scanning = false
-    private var usageCache: [String: UsageScanner.FileUsage] = [:]
+    private var usageCache: [String: [String: UsageScanner.FileUsage]] = [:]
     private var usageScanning = false
     private var timer: Timer?
     private var tick = 0
 
     init() {
         if let data = try? Data(contentsOf: AppPaths.scanCache),
-           let cache = try? JSONDecoder().decode([String: SessionScanner.CacheEntry].self, from: data) {
+           let cache = try? JSONDecoder().decode([String: [String: SessionScanner.CacheEntry]].self, from: data) {
             scanCache = cache
-            sessions = cache.values.map(\.info).sorted { $0.modified > $1.modified }
+            sessions = cache.values.flatMap { $0.values.map(\.info) }.sorted { $0.modified > $1.modified }
         }
         if let data = try? Data(contentsOf: AppPaths.state),
            let state = try? JSONDecoder().decode(PersistedState.self, from: data) {
@@ -45,7 +46,7 @@ final class AppModel: ObservableObject {
             selectedTabID = state.selectedTab.flatMap { id in tabs.contains { $0.id == id } ? id : nil } ?? tabs.first?.id
         }
         if let data = try? Data(contentsOf: AppPaths.usageCache),
-           let cache = try? JSONDecoder().decode([String: UsageScanner.FileUsage].self, from: data) {
+           let cache = try? JSONDecoder().decode([String: [String: UsageScanner.FileUsage]].self, from: data) {
             usageCache = cache
         }
         refreshSessions()
@@ -80,7 +81,7 @@ final class AppModel: ObservableObject {
     /// filter is, so an open session is never hidden.
     var openSessions: [SessionInfo] {
         guard openOnTop else { return [] }
-        return tabs.compactMap { session($0.sessionId) }.filter(matchesSearch)
+        return tabs.compactMap { session($0.sessionKey) }.filter(matchesSearch)
     }
 
     var groups: [ProjectGroup] {
@@ -104,10 +105,10 @@ final class AppModel: ObservableObject {
 
     func session(_ id: String) -> SessionInfo? { sessions.first { $0.id == id } }
 
-    func tab(forSession id: String) -> TerminalTab? { tabs.first { $0.sessionId == id } }
+    func tab(forSession id: String) -> TerminalTab? { tabs.first { $0.sessionKey == id } }
 
     func title(for tab: TerminalTab) -> String {
-        if let s = session(tab.sessionId) { return name(of: s) }
+        if let s = session(tab.sessionKey) { return name(of: s) }
         return "New · " + URL(fileURLWithPath: tab.cwd).lastPathComponent
     }
 
@@ -129,11 +130,11 @@ final class AppModel: ObservableObject {
             return
         }
         let cwd = s.cwd.isEmpty ? NSHomeDirectory() : s.cwd
-        addTab(TabState(id: UUID(), sessionId: s.id, cwd: cwd))
+        addTab(TabState(id: UUID(), sessionId: s.sessionId, cwd: cwd, provider: s.provider))
     }
 
-    func newSession(cwd: String) {
-        addTab(TabState(id: UUID(), sessionId: UUID().uuidString.lowercased(), cwd: cwd))
+    func newSession(cwd: String, provider: any SessionProvider = Providers.default) {
+        addTab(TabState(id: UUID(), sessionId: provider.newSessionID(), cwd: cwd, provider: provider.id))
     }
 
     func newSessionChoosingFolder() {
@@ -142,7 +143,7 @@ final class AppModel: ObservableObject {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Start Session"
-        panel.message = "Choose the folder to start a new Claude session in"
+        panel.message = "Choose the folder to start a new session in"
         if let current = selectedTab?.cwd {
             panel.directoryURL = URL(fileURLWithPath: current)
         }
@@ -186,7 +187,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Renaming
 
-    /// The name shown for a session: the one set here, else Claude's own title.
+    /// The name shown for a session: the one set here, else the tool's own title.
     func name(of s: SessionInfo) -> String { names[s.id] ?? s.displayTitle }
 
     func beginRename(_ s: SessionInfo) {
@@ -194,7 +195,7 @@ final class AppModel: ObservableObject {
         renaming = s
     }
 
-    /// An empty name puts back Claude's own title.
+    /// An empty name puts back the tool's own title.
     func commitRename() {
         guard let s = renaming else { return }
         renaming = nil
@@ -238,9 +239,7 @@ final class AppModel: ObservableObject {
                 failed += 1
                 continue
             }
-            // Side files Claude Code and editor plugins keep next to the transcript.
-            let sidecars = [file.deletingPathExtension(), URL(fileURLWithPath: s.path + ".wakatime")]
-            for extra in sidecars where fm.fileExists(atPath: extra.path) {
+            for extra in Providers.named(s.provider).sidecars(for: s) where fm.fileExists(atPath: extra.path) {
                 try? fm.trashItem(at: extra, resultingItemURL: nil)
             }
             statuses[s.id] = nil
@@ -274,23 +273,28 @@ final class AppModel: ObservableObject {
     }
 
     /// Follows each tab's process: which session it is on now (it changes
-    /// after /clear or /resume) and whether Claude is working.
+    /// after /clear or /resume) and whether the tool is working.
     private func pollLive() {
-        let live = SessionScanner.liveSessions()
         var changed = false
-        var ownPids = Set<Int32>()
-        for tab in tabs {
-            let pid = tab.pid
-            guard pid != 0 else { continue }
-            ownPids.insert(pid)
-            guard let entry = live.first(where: { $0.pid == pid }) else { continue }
-            if entry.sessionId != tab.sessionId {
-                tab.sessionId = entry.sessionId
-                changed = true
+        var elsewhere = Set<String>()
+        for provider in Providers.all {
+            let live = provider.liveSessions()
+            var ownPids = Set<Int32>()
+            for tab in tabs where tab.provider.id == provider.id {
+                let pid = tab.pid
+                guard pid != 0 else { continue }
+                ownPids.insert(pid)
+                guard let entry = live.first(where: { $0.pid == pid }) else { continue }
+                if entry.sessionId != tab.sessionId {
+                    tab.sessionId = entry.sessionId
+                    changed = true
+                }
+                if entry.busy != tab.busy { tab.busy = entry.busy }
             }
-            if entry.busy != tab.busy { tab.busy = entry.busy }
+            for entry in live where !ownPids.contains(entry.pid) {
+                elsewhere.insert(provider.key(for: entry.sessionId))
+            }
         }
-        let elsewhere = Set(live.filter { !ownPids.contains($0.pid) }.map(\.sessionId))
         if elsewhere != liveElsewhere { liveElsewhere = elsewhere }
         if changed {
             objectWillChange.send()
@@ -304,14 +308,20 @@ final class AppModel: ObservableObject {
         let cache = scanCache
         Task.detached(priority: .utility) {
             var working = cache
-            let found = SessionScanner.scan(cache: &working)
+            var found: [SessionInfo] = []
+            for provider in Providers.all {
+                var own = working[provider.id] ?? [:]
+                found += provider.scanSessions(cache: &own)
+                working[provider.id] = own
+            }
+            let sorted = found.sorted { $0.modified > $1.modified }
             let updated = working
             let data = try? JSONEncoder().encode(updated)
             await MainActor.run {
                 self.scanning = false
                 self.scanCache = updated
-                if found != self.sessions {
-                    self.sessions = found
+                if sorted != self.sessions {
+                    self.sessions = sorted
                     if let data { try? data.write(to: AppPaths.scanCache, options: .atomic) }
                 }
             }
@@ -324,7 +334,14 @@ final class AppModel: ObservableObject {
         let cache = usageCache
         Task.detached(priority: .utility) {
             var working = cache
-            let summary = UsageScanner.scan(cache: &working)
+            var parts: [UsageSummary] = []
+            let now = Date()
+            for provider in Providers.all {
+                var own = working[provider.id] ?? [:]
+                if let part = provider.scanUsage(cache: &own, now: now) { parts.append(part) }
+                working[provider.id] = own
+            }
+            let summary = UsageSummary.merged(parts)
             let updated = working
             let data = try? JSONEncoder().encode(updated)
             await MainActor.run {

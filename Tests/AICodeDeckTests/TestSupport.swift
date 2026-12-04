@@ -10,7 +10,7 @@ final class Sandbox {
 
     init() throws {
         root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("claudedeck-tests-\(UUID().uuidString)")
+            .appendingPathComponent("aicodedeck-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: live, withIntermediateDirectories: true)
     }
