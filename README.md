@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Resources/AppIcon.png" width="160" alt="AI Code Deck icon">
+</p>
+
 # AI Code Deck
 
 A small native macOS app for working with coding-agent sessions. Each tab is a real
