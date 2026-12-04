@@ -1,0 +1,101 @@
+import AppKit
+import SwiftTerm
+
+/// The terminal view, plus drag and drop: dropping files or images types
+/// their paths into the terminal, which is how Claude Code picks up images.
+final class DropTerminalView: LocalProcessTerminalView {
+    private static let dropsDir: URL = {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ClaudeDeck/drops")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private let promiseQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.qualityOfService = .userInitiated
+        return q
+    }()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerDropTypes()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        registerDropTypes()
+    }
+
+    private func registerDropTypes() {
+        var types: [NSPasteboard.PasteboardType] = [.fileURL, .png, .tiff, .string]
+        types += NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+        registerForDraggedTypes(types)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+
+        // 1. Real files (Finder, most apps).
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
+                                             options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            insert(paths: urls.map(\.path))
+            return true
+        }
+
+        // 2. Promised files (the screenshot thumbnail, Photos, Mail attachments).
+        if let promises = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
+           !promises.isEmpty {
+            for promise in promises {
+                promise.receivePromisedFiles(atDestination: Self.dropsDir, options: [:],
+                                             operationQueue: promiseQueue) { [weak self] url, error in
+                    guard error == nil else { return }
+                    DispatchQueue.main.async { self?.insert(paths: [url.path]) }
+                }
+            }
+            return true
+        }
+
+        // 3. Raw image data (dragged out of a browser or an image editor).
+        if let image = NSImage(pasteboard: pasteboard),
+           let tiff = image.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            let stamp = Int(Date().timeIntervalSince1970 * 1000)
+            let url = Self.dropsDir.appendingPathComponent("dropped-\(stamp).png")
+            if (try? png.write(to: url)) != nil {
+                insert(paths: [url.path])
+                return true
+            }
+        }
+
+        // 4. Plain text.
+        if let text = pasteboard.string(forType: .string), !text.isEmpty {
+            pasteText(text)
+            window?.makeFirstResponder(self)
+            return true
+        }
+        return false
+    }
+
+    private func insert(paths: [String]) {
+        let text = paths.map(Self.shellEscape).joined(separator: " ") + " "
+        pasteText(text)
+        window?.makeFirstResponder(self)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Backslash-escapes a path the way Terminal does when a file is dropped.
+    private static func shellEscape(_ path: String) -> String {
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+,:@%=")
+        var out = ""
+        for scalar in path.unicodeScalars {
+            if scalar.isASCII && !safe.contains(scalar) { out.append("\\") }
+            out.unicodeScalars.append(scalar)
+        }
+        return out
+    }
+}

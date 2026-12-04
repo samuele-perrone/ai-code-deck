@@ -1,0 +1,84 @@
+import SwiftUI
+import AppKit
+
+@main
+struct ClaudeDeckApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        Window("ClaudeDeck", id: "main") {
+            ContentView()
+                .environmentObject(model)
+                .frame(minWidth: 900, minHeight: 500)
+                .onAppear { delegate.model = model }
+        }
+        .defaultSize(width: 1400, height: 900)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Session…") { model.newSessionChoosingFolder() }
+                    .keyboardShortcut("t")
+            }
+            CommandMenu("Session") {
+                Button("Rename…") {
+                    if let id = model.selection.first, let s = model.session(id) { model.beginRename(s) }
+                }
+                .disabled(model.selection.count != 1)
+                Button("Mark as Completed") { model.setStatus(.completed, for: model.selection) }
+                    .disabled(model.selection.isEmpty)
+                Button("Archive") { model.setStatus(.archived, for: model.selection) }
+                    .disabled(model.selection.isEmpty)
+                Button("Mark as Active") { model.setStatus(.active, for: model.selection) }
+                    .disabled(model.selection.isEmpty)
+                Divider()
+                Toggle("Show Open Sessions at Top", isOn: $model.openOnTop)
+                Divider()
+                Button("Next Tab") { model.cycleTab(by: 1) }
+                    .keyboardShortcut("]", modifiers: [.command, .shift])
+                Button("Previous Tab") { model.cycleTab(by: -1) }
+                    .keyboardShortcut("[", modifiers: [.command, .shift])
+            }
+        }
+
+        Settings {
+            TabView {
+                PermissionsView()
+                    .tabItem { Label("Permissions", systemImage: "lock.shield") }
+            }
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var model: AppModel?
+    private var monitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+
+        // ⌘W closes the current tab rather than the window, and ⌘1–9 jump to a tab.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let model = self?.model,
+                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  let key = event.charactersIgnoringModifiers else { return event }
+            if key == "w", !model.tabs.isEmpty {
+                model.closeSelectedTab()
+                return nil
+            }
+            if let digit = Int(key), (1...9).contains(digit), digit <= model.tabs.count {
+                model.selectTab(at: digit - 1)
+                return nil
+            }
+            return event
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.save()
+        model?.tabs.forEach { $0.close() }
+    }
+}
