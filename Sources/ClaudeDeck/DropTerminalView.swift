@@ -89,7 +89,7 @@ final class DropTerminalView: LocalProcessTerminalView {
     }
 
     /// Backslash-escapes a path the way Terminal does when a file is dropped.
-    private static func shellEscape(_ path: String) -> String {
+    static func shellEscape(_ path: String) -> String {
         let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+,:@%=")
         var out = ""
         for scalar in path.unicodeScalars {

@@ -66,13 +66,16 @@ enum UsageScanner {
     }()
     private static let isoPlain = ISO8601DateFormatter()
 
-    static func scan(cache: inout [String: FileUsage]) -> UsageSummary {
+    static func scan(
+        cache: inout [String: FileUsage],
+        projects: URL = AppPaths.projects,
+        now: Date = Date()
+    ) -> UsageSummary {
         let fm = FileManager.default
-        let now = Date()
         let cutoff = now.addingTimeInterval(-Double(windowDays + 1) * 86_400)
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
 
-        if let walker = fm.enumerator(at: AppPaths.projects, includingPropertiesForKeys: keys) {
+        if let walker = fm.enumerator(at: projects, includingPropertiesForKeys: keys) {
             for case let url as URL in walker where url.pathExtension == "jsonl" {
                 guard let values = try? url.resourceValues(forKeys: Set(keys)),
                       values.isRegularFile == true,

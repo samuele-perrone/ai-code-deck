@@ -14,13 +14,13 @@ enum SessionScanner {
     private static let promptKey = Data(#""type":"last-prompt","lastPrompt":""#.utf8)
     private static let cwdKey = Data(#""cwd":""#.utf8)
 
-    static func scan(cache: inout [String: CacheEntry]) -> [SessionInfo] {
+    static func scan(cache: inout [String: CacheEntry], projects: URL = AppPaths.projects) -> [SessionInfo] {
         let fm = FileManager.default
         var result: [SessionInfo] = []
         var seen = Set<String>()
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
 
-        let projectDirs = (try? fm.contentsOfDirectory(at: AppPaths.projects, includingPropertiesForKeys: nil)) ?? []
+        let projectDirs = (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
         for dir in projectDirs {
             let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys)) ?? []
             for file in files where file.pathExtension == "jsonl" {
@@ -97,17 +97,17 @@ enum SessionScanner {
         return (try? JSONSerialization.jsonObject(with: literal, options: .fragmentsAllowed)) as? String
     }
 
-    static func sessionFileExists(_ sessionId: String) -> Bool {
+    static func sessionFileExists(_ sessionId: String, projects: URL = AppPaths.projects) -> Bool {
         let fm = FileManager.default
-        let dirs = (try? fm.contentsOfDirectory(at: AppPaths.projects, includingPropertiesForKeys: nil)) ?? []
+        let dirs = (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
         return dirs.contains { fm.fileExists(atPath: $0.appendingPathComponent(sessionId + ".jsonl").path) }
     }
 
     /// Claude Code writes ~/.claude/sessions/<pid>.json for each running
     /// process. It tells us which session a process is on right now.
-    static func liveSessions() -> [LiveSession] {
+    static func liveSessions(in directory: URL = AppPaths.liveSessions) -> [LiveSession] {
         let fm = FileManager.default
-        let files = (try? fm.contentsOfDirectory(at: AppPaths.liveSessions, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var result: [LiveSession] = []
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
