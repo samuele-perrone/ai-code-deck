@@ -1,42 +1,13 @@
 #!/bin/zsh
 # Builds AI Code Deck and installs it as a normal app in ~/Applications.
+# This is the development build; release.sh makes the one to hand out.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 swift build -c release
 APP="$HOME/Applications/AI Code Deck.app"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-[[ -f Resources/AppIcon.icns ]] || ./scripts/make-icon.sh
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-# Copy to a temporary name and rename, so a running copy of the app keeps its
-# own file instead of having it rewritten underneath it.
-cp .build/release/AICodeDeck "$APP/Contents/MacOS/AICodeDeck.new"
-mv -f "$APP/Contents/MacOS/AICodeDeck.new" "$APP/Contents/MacOS/AICodeDeck"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleName</key><string>AI Code Deck</string>
-    <key>CFBundleDisplayName</key><string>AI Code Deck</string>
-    <key>CFBundleIdentifier</key><string>local.aicodedeck</string>
-    <key>CFBundleExecutable</key><string>AICodeDeck</string>
-    <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>NSHighResolutionCapable</key><true/>
-    <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>NSDesktopFolderUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files in your Desktop folder.</string>
-    <key>NSDocumentsFolderUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files in your Documents folder.</string>
-    <key>NSDownloadsFolderUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files in your Downloads folder.</string>
-    <key>NSRemovableVolumesUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files on a removable volume.</string>
-    <key>NSNetworkVolumesUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files on a network volume.</string>
-    <key>NSAppleEventsUsageDescription</key><string>A command run by a coding agent in an AI Code Deck tab wants to control another app.</string>
-</dict>
-</plist>
-PLIST
+./scripts/make-bundle.sh "$APP" .build/release/AICodeDeck local.aicodedeck "$(cat VERSION)"
+
 # Sign with a stable identity when there is one: macOS ties privacy
 # permissions to the signature, and an ad-hoc signature changes on every
 # build, which would bring all the permission prompts back each time.

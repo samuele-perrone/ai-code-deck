@@ -55,11 +55,36 @@ Formerly named ClaudeDeck.
 swift test      # unit tests
 ```
 
-`build.sh` signs with an Apple Development certificate if the keychain has one and
+`build.sh` is the development build. It signs with an Apple Development certificate if the keychain has one and
 ad hoc otherwise. macOS ties privacy permissions to the signature, so with an ad hoc
 signature the permission prompts come back after every rebuild.
 
 Quit the app before rebuilding and reopen it afterwards.
+
+## Releasing to other people
+
+```
+./release.sh --local   # dry run: everything except Developer ID signing and notarisation
+./release.sh           # the real thing → dist/AI-Code-Deck-<version>.dmg
+```
+
+`release.sh` runs the tests, builds for Apple Silicon and Intel, signs with a
+Developer ID under the hardened runtime, has Apple notarise the disk image and
+staples the result. The version comes from the `VERSION` file.
+
+One-time setup on the Mac that makes releases:
+
+1. A **Developer ID Application** certificate in the login keychain
+   (developer.apple.com → Certificates; only the account holder can create it).
+   The certificates used for iOS apps do not work for this.
+2. Notarisation credentials, using an app-specific password from account.apple.com:
+   `xcrun notarytool store-credentials aicodedeck-notary --apple-id <id> --team-id <team> --password <password>`
+
+The release build uses the bundle id in `release.sh` (`BUNDLE_ID`), which differs
+from the development build's, so macOS treats the two as separate apps.
+
+The Mac App Store is not an option: it requires the sandbox, which would also
+confine the agents the app runs.
 
 ## How it works
 
@@ -118,9 +143,9 @@ Session keys are the bare id for Claude and `<provider>:<id>` for everything els
 - Providers for other coding agents (Codex, Gemini). Each needs a look at that
   tool's real session files first. With more than one provider the sidebar also
   needs a tool badge and filter, and "New session" needs to ask which tool.
-- Public distribution: Developer ID signing with the hardened runtime, notarisation,
-  a release script, in-app updates. The Mac App Store is not possible because the
-  app cannot run sandboxed.
+- A first real release: `release.sh` has only been run in `--local` mode, so the
+  Developer ID signing, notarisation and hardened-runtime behaviour are untested.
+- In-app updates (Sparkle) and a Homebrew cask.
 - A licence file.
 
 ## Icon

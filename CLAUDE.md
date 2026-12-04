@@ -11,6 +11,9 @@ README.md for features, file roles and the data it reads.
 - `swift test` — unit tests (scanners, models, shell escaping). Run before committing.
 - `./build.sh` — release build, bundles and signs `~/Applications/AI Code Deck.app`
   (bundle id `local.aicodedeck`, executable `AICodeDeck`).
+- `./release.sh --local` — dry run of the distributable build (universal binary, DMG in
+  `dist/`). The full `./release.sh` needs a Developer ID certificate and stored
+  notarisation credentials; never run it without being asked, it submits to Apple.
 - `./scripts/make-icon.sh` — regenerate the icon after editing `scripts/make-icon.swift`.
 
 ## Things that will bite
