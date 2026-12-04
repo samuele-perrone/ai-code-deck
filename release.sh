@@ -48,14 +48,19 @@ swift test 2>&1 | grep -E "Executed [0-9]+ tests" | tail -1
 echo "==> Universal build"
 # Built one architecture at a time and merged: the single-command universal
 # build goes through a different build system that fails on SwiftTerm's plugin.
-swift build -c release --triple arm64-apple-macosx14.0
-swift build -c release --triple x86_64-apple-macosx14.0
+# Each architecture gets its own scratch path: newer toolchains put both in the
+# same output folder, so the second build would overwrite the first. The bin
+# path is asked for rather than assumed, because its layout changes between
+# toolchains. The Intel build needs Rosetta (softwareupdate --install-rosetta).
+SLICES=()
+for ARCH in arm64 x86_64; do
+    BUILD_ARGS=(-c release --triple "$ARCH-apple-macosx14.0" --scratch-path ".build/release-$ARCH")
+    swift build "${BUILD_ARGS[@]}"
+    SLICES+=("$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/AICodeDeck")
+done
 mkdir -p .build/universal
 BINARY=.build/universal/AICodeDeck
-lipo -create \
-    .build/arm64-apple-macosx/release/AICodeDeck \
-    .build/x86_64-apple-macosx/release/AICodeDeck \
-    -output "$BINARY"
+lipo -create "${SLICES[@]}" -output "$BINARY"
 
 rm -rf dist
 mkdir -p dist/dmg
