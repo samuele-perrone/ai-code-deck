@@ -3,7 +3,7 @@ import SwiftTerm
 
 /// The terminal view, plus drag and drop: dropping files or images types
 /// their paths into the terminal, which is how coding agents pick up images.
-final class DropTerminalView: LocalProcessTerminalView {
+final class DropTerminalView: TerminalView {
     private static let dropsDir: URL = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AICodeDeck/drops")

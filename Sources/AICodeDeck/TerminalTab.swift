@@ -3,8 +3,13 @@ import SwiftTerm
 
 /// One tab: a terminal view plus the coding-agent process running inside it.
 /// The view lives as long as the tab does, so switching tabs never loses output.
+///
+/// The tab runs the process itself rather than letting the view do it, so it
+/// sees every byte the process writes: they go to the view and to `output`,
+/// where remote viewers pick them up. Keystrokes from the view and from remote
+/// viewers both go to the process.
 @MainActor
-final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessTerminalViewDelegate {
+final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewDelegate {
     let id: UUID
     let cwd: String
     let provider: any SessionProvider
@@ -12,28 +17,40 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
     @Published var busy = false
     @Published var exitMessage: String?
 
-    let view: LocalProcessTerminalView
+    let view: TerminalView
+    /// What the process writes, for remote viewers.
+    let output = TerminalOutput()
     weak var model: AppModel?
 
+    private let bridge: ProcessBridge
+    private let process: LocalProcess
     private var started = false
     private var running = false
     private var closing = false
     private var startedAt = Date()
 
-    init(state: TabState, model: AppModel) {
+    /// `provider` overrides the one named in `state`; tests pass a stand-in.
+    init(state: TabState, model: AppModel?, provider: (any SessionProvider)? = nil) {
         self.id = state.id
         self.cwd = state.cwd
-        self.provider = Providers.named(state.provider)
+        self.provider = provider ?? Providers.named(state.provider)
         self.sessionId = state.sessionId
         self.model = model
-        self.view = DropTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        let view = DropTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        self.view = view
+        self.bridge = ProcessBridge(view: view, output: output)
+        // Output arrives on the bridge's own serial queue, which keeps it in
+        // order with the exit notice; the view accepts it from any thread.
+        self.process = LocalProcess(delegate: bridge, dispatchQueue: bridge.queue)
         super.init()
 
+        bridge.onExit = { [weak self] code in self?.processTerminated(exitCode: code) }
+        bridge.onFailure = { [weak self] error in self?.processFailedToStart(error) }
         view.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         view.nativeBackgroundColor = Theme.terminalBackground
         view.nativeForegroundColor = Theme.terminalForeground
         view.caretColor = Theme.terminalForeground
-        view.processDelegate = self
+        view.terminalDelegate = self
     }
 
     var state: TabState { TabState(id: id, sessionId: sessionId, cwd: cwd, provider: provider.id) }
@@ -42,7 +59,13 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
     var sessionKey: String { provider.key(for: sessionId) }
 
     /// PID of the tool's process, or 0 when nothing is running.
-    var pid: Int32 { running ? view.process.shellPid : 0 }
+    var pid: Int32 { running ? process.shellPid : 0 }
+
+    /// Types into the process as if on the keyboard. Used by remote viewers.
+    func sendInput(_ bytes: [UInt8]) {
+        guard running else { return }
+        process.send(data: bytes[...])
+    }
 
     func startIfNeeded() {
         guard !started else { return }
@@ -76,7 +99,10 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
         let shell = env["SHELL"] ?? "/bin/zsh"
         startedAt = Date()
         running = true
-        view.startProcess(
+        output.reset()
+        let dimensions = view.terminalDimensions
+        updateSize(cols: dimensions.cols, rows: dimensions.rows)
+        process.startProcess(
             executable: shell,
             args: ["-l", "-i", "-c", command],
             environment: env.map { "\($0.key)=\($0.value)" },
@@ -89,17 +115,18 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
         closing = true
         if running {
             running = false
-            view.terminate()
+            process.terminate()
         }
     }
 
-    // MARK: LocalProcessTerminalViewDelegate
+    private func updateSize(cols: Int, rows: Int) {
+        var size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: cols), ws_xpixel: 0, ws_ypixel: 0)
+        bridge.windowSize = size
+        output.terminalSize = (cols, rows)
+        if running { _ = process.updateWindowSize(&size) }
+    }
 
-    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
-    func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
-
-    func processTerminated(source: TerminalView, exitCode: Int32?) {
+    private func processTerminated(exitCode: Int32?) {
         running = false
         busy = false
         guard !closing else { return }
@@ -113,9 +140,74 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, LocalProcessT
         }
     }
 
-    func processFailedToStart(source: TerminalView, error: LocalProcessError) {
+    private func processFailedToStart(_ error: LocalProcessError) {
         running = false
         exitMessage = "Could not start \(provider.name): \(error)"
+    }
+
+    // MARK: TerminalViewDelegate
+
+    nonisolated func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        MainActor.assumeIsolated { updateSize(cols: newCols, rows: newRows) }
+    }
+
+    nonisolated func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        MainActor.assumeIsolated {
+            guard running else { return }
+            process.send(data: data)
+        }
+    }
+
+    nonisolated func clipboardCopy(source: TerminalView, content: Data) {
+        guard let text = String(data: content, encoding: .utf8) else { return }
+        DispatchQueue.main.async {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+    }
+
+    nonisolated func setTerminalTitle(source: TerminalView, title: String) {}
+    nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    nonisolated func scrolled(source: TerminalView, position: Double) {}
+    nonisolated func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+}
+
+/// Receives the process's output on its own queue, hands it to the view and
+/// to the tab's `output`, and reports the exit on the main thread.
+private final class ProcessBridge: LocalProcessDelegate, @unchecked Sendable {
+    let queue = DispatchQueue(label: "AICodeDeck.tab-output", qos: .userInteractive)
+    private weak var view: TerminalView?
+    private let output: TerminalOutput
+    private let sizeLock = NSLock()
+    private var size = winsize(ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0)
+    var onExit: (@MainActor (Int32?) -> Void)?
+    var onFailure: (@MainActor (LocalProcessError) -> Void)?
+
+    init(view: TerminalView, output: TerminalOutput) {
+        self.view = view
+        self.output = output
+    }
+
+    var windowSize: winsize {
+        get { sizeLock.withLock { size } }
+        set { sizeLock.withLock { size = newValue } }
+    }
+
+    func dataReceived(slice: ArraySlice<UInt8>) {
+        view?.feed(byteArray: slice)
+        output.append(slice)
+    }
+
+    func getWindowSize() -> winsize { windowSize }
+
+    func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
+        let handler = onExit
+        DispatchQueue.main.async { handler?(exitCode) }
+    }
+
+    func processFailedToStart(_ source: LocalProcess, error: LocalProcessError) {
+        let handler = onFailure
+        DispatchQueue.main.async { handler?(error) }
     }
 }
 
