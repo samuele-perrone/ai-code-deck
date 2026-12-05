@@ -38,7 +38,8 @@ final class RemoteController: ObservableObject {
         }
         return defaultRelay
     }
-    static let defaultRelay: URL? = nil
+    /// The relay deployed from relay/ (Cloudflare Workers).
+    static let defaultRelay = URL(string: "https://aicodedeck-relay.aicodedeck-relay.workers.dev")
 
     private weak var model: AppModel?
     private var server: RemoteServer?

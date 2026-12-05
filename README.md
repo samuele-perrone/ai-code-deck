@@ -52,9 +52,9 @@ Formerly named ClaudeDeck.
 - **Remote Access** (Settings → Remote Access, off by default, in progress): lets a
   linked iPhone see this Mac's sessions, watch its tabs live and type into them.
   Phones link once by scanning a QR code; every connection is end-to-end encrypted
-  (CryptoKit) and only linked phones get past the handshake. The Mac side works on
-  the local network today; the relay for use away from home and the iPhone app are
-  the next phases.
+  (CryptoKit) and only linked phones get past the handshake. A phone connects
+  directly on the same network and through the relay otherwise. The iPhone app is
+  the next phase.
 - **Permissions page** (⌘,) showing which macOS privacy permissions the app holds.
 
 | Shortcut | Action |
@@ -133,7 +133,8 @@ confine the agents the app runs.
 | `Remote/RemoteStore.swift` | This Mac's remote key (Keychain) and linked phones |
 | `Remote/AppModel+Remote.swift` | What a phone sees of the app and may ask it to do |
 | `Remote/RemoteSettingsView.swift` | Settings → Remote Access |
-| `../RemoteKit/` | Library shared with the iPhone app: link invite, encrypted channel, messages |
+| `../RemoteKit/` | Library shared with the iPhone app: link invite, encrypted channel, messages, relay client |
+| `relay/` (repo root) | The relay, a Cloudflare Worker that forwards encrypted bytes between Macs and phones |
 
 What it reads from Claude Code (all local, nothing is sent anywhere):
 
@@ -155,6 +156,26 @@ What it stores, in `~/Library/Application Support/AICodeDeck/`:
   in the login Keychain as "AI Code Deck remote access key".
 
 Renames and statuses live only in `state.json`; transcripts are never modified.
+
+## The relay
+
+`relay/` is a Cloudflare Worker with one Durable Object room per Mac. The Mac keeps
+one WebSocket open to its room; each phone opens its own. It forwards bytes that
+are already end-to-end encrypted, so it cannot read sessions or keystrokes. The
+first Mac to use a room claims it with a token derived from its key; phones need
+the relay key from the QR code.
+
+```sh
+cd relay && npm install
+npm run dev        # local relay on http://127.0.0.1:8787
+npm run deploy     # deploys to the Cloudflare account wrangler is logged in to
+```
+
+Deployed at `https://aicodedeck-relay.aicodedeck-relay.workers.dev` (the app's
+default). Point a build at another relay with
+`defaults write local.aicodedeck remoteRelayURL <url>` (an empty string turns the
+relay off). The relay tests run against any relay:
+`RELAY_URL=http://127.0.0.1:8787 swift test --filter "RelayTests|RemoteServerTests"`.
 
 ## Adding a tool
 
