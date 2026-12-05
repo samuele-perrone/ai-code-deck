@@ -55,6 +55,18 @@ final class PhoneModel: ObservableObject {
         if let link = env["AICODEDECK_LINK"], !macs.contains(where: { LinkInvite(url: link)?.macId == $0.id }) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.link(url: link) }
         }
+        if let folder = env["AICODEDECK_NEW"] {
+            Task {
+                for _ in 0..<100 {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    guard let mac = macs.first(where: { $0.synced }) else { continue }
+                    newSession(in: folder, on: mac)
+                    wantsTerminals = true
+                    return
+                }
+            }
+            return
+        }
         if let session = env["AICODEDECK_OPEN"] {
             Task {
                 for _ in 0..<100 {
@@ -233,6 +245,12 @@ final class PhoneModel: ObservableObject {
         }
         opening[mac.id] = session.id
         mac.send(.open(session: session.id))
+    }
+
+    /// Starts a new session in a folder on the Mac; its tab opens here.
+    func newSession(in folder: String, on mac: MacConnection) {
+        opening[mac.id] = "new"
+        mac.send(.newSession(folder: folder))
     }
 
     /// Closes a terminal on the phone. The tab stays open on the Mac.

@@ -100,6 +100,12 @@ private final class DemoHost: RemoteHost {
         return tab.id
     }
 
+    func remoteNewSession(folder: String) -> UUID? {
+        let tab = makeTab(session: "new-\(UUID().uuidString.prefix(4))", script: Self.claudeLike(title: "New session"))
+        tabs.append(tab)
+        return tab.id
+    }
+
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
     func remoteRename(session: String, to name: String) {}
     func remoteFit(tab id: UUID, cols: Int, rows: Int, viewer: UUID) {

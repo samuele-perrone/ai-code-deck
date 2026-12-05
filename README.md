@@ -193,7 +193,7 @@ PHONE_DEMO=600 PHONE_DEMO_INVITE=/tmp/invite.txt swift test --filter PhoneDemo
 ```
 
 Debug builds also read `AICODEDECK_LINK`, `AICODEDECK_SHOW`, `AICODEDECK_OPEN`,
-`AICODEDECK_ATTACH` and `AICODEDECK_TYPE` from the environment (pass them to the simulator as
+`AICODEDECK_NEW` (a folder), `AICODEDECK_ATTACH` and `AICODEDECK_TYPE` from the environment (pass them to the simulator as
 `SIMCTL_CHILD_…`) to link, open a tab or session and type without tapping.
 
 ## The relay

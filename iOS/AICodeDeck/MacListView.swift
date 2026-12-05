@@ -53,6 +53,12 @@ private struct MacSection: View {
                     }
                 }
             }
+            if mac.isConnected {
+                NewSessionMenu(mac: mac) { showTerminals = true } label: {
+                    Label("New Session", systemImage: "plus.circle.fill")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
             ForEach(mac.tabs) { tab in
                 VStack(alignment: .leading, spacing: 4) {
                     Button {
@@ -226,6 +232,37 @@ private struct LinkList: View {
             }
             .buttonStyle(.borderless)
             .padding(.leading, 18)
+        }
+    }
+}
+
+/// Starts a new session on a Mac in one of its recent folders.
+struct NewSessionMenu<Label: View>: View {
+    @EnvironmentObject private var model: PhoneModel
+    @ObservedObject var mac: MacConnection
+    var started: () -> Void = {}
+    @ViewBuilder var label: () -> Label
+
+    var body: some View {
+        Menu {
+            let folders = mac.recentFolders
+            if folders.isEmpty {
+                Text("No recent folders on \(mac.mac.name) yet. Start one session there first.")
+            } else {
+                Section("New session on \(mac.mac.name) in") {
+                    ForEach(folders, id: \.self) { folder in
+                        Button {
+                            model.newSession(in: folder, on: mac)
+                            started()
+                        } label: {
+                            Text((folder as NSString).lastPathComponent)
+                            Text(folder.replacingOccurrences(of: #"^/Users/[^/]+"#, with: "~", options: .regularExpression))
+                        }
+                    }
+                }
+            }
+        } label: {
+            label()
         }
     }
 }

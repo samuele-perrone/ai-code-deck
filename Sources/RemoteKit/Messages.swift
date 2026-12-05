@@ -64,6 +64,8 @@ public enum RemoteMessage: Codable, Equatable, Sendable {
     // phone → Mac
     /// Resume a session in a tab (or select its tab) and attach to it.
     case open(session: String)
+    /// Start a new session in a folder on the Mac, in a new tab, and attach to it.
+    case newSession(folder: String)
     case attach(tab: UUID)
     case detach(tab: UUID)
     /// Size the tab's terminal for this phone while it is looking at it, so

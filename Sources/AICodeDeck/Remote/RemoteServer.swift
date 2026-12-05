@@ -21,6 +21,8 @@ protocol RemoteHost: AnyObject {
     func remoteAttach(file: URL, to tab: UUID) -> Bool
     /// Opens the session in a tab (or finds its tab) and returns the tab id.
     func remoteOpen(session: String) -> UUID?
+    /// Starts a new session in a folder in a new tab and returns the tab id.
+    func remoteNewSession(folder: String) -> UUID?
     func remoteSetStatus(_ status: String, for sessions: [String])
     func remoteRename(session: String, to name: String)
 }
@@ -375,6 +377,13 @@ final class PhoneConnection: @unchecked Sendable {
             case let .fit(tab, cols, rows):
                 host.remoteFit(tab: tab, cols: cols, rows: rows, viewer: viewer)
                 sendSizeIfChanged(tab)
+            case .newSession(let folder):
+                guard let tab = host.remoteNewSession(folder: folder) else {
+                    send(.notice("A new session could not be started in that folder."))
+                    return
+                }
+                update(sessions: host.remoteSessions, tabs: host.remoteTabs)
+                attach(tab)
             case .open(let session):
                 guard let tab = host.remoteOpen(session: session) else {
                     send(.notice("That session could not be opened."))

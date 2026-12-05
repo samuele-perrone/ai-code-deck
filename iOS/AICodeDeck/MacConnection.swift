@@ -61,6 +61,17 @@ final class MacConnection: ObservableObject, Identifiable {
         self.phoneName = phoneName
     }
 
+    /// Folders this Mac's sessions ran in, most recent first: where a new
+    /// session is most likely wanted.
+    var recentFolders: [String] {
+        var seen = Set<String>()
+        return sessions.sorted { $0.modified > $1.modified }
+            .map(\.folder)
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+            .prefix(8)
+            .map { $0 }
+    }
+
     var isConnected: Bool { if case .connected = state { return true } else { return false } }
 
     /// Links with a freshly scanned invite, then stays connected.

@@ -26,6 +26,12 @@ struct TerminalsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if let mac = model.selected.flatMap({ model.mac($0.mac) }) ?? model.macs.first(where: \.isConnected) {
+                    NewSessionMenu(mac: mac) {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("New session")
+                }
                 AttachMenu()
                 if !model.fitToPhone && model.zoom > 1.01 {
                     Button { model.setZoom(1) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }

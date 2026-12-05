@@ -35,6 +35,8 @@ private final class FakeHost: RemoteHost {
         return true
     }
     func remoteOpen(session: String) -> UUID? { opened.append(session); return session == "s1" ? tab.id : nil }
+    var newSessionFolders: [String] = []
+    func remoteNewSession(folder: String) -> UUID? { newSessionFolders.append(folder); return folder == "/tmp" ? tab.id : nil }
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
     func remoteRename(session: String, to name: String) {}
 }
@@ -304,6 +306,26 @@ final class RemoteServerTests: XCTestCase {
         let big = UUID()
         phone.send(.message(.uploadStart(id: big, tab: tab.id, name: "huge.mov", size: 26 * 1024 * 1024)))
         waitUntil("too big") { phone.has { if case .uploadFailed(big, _) = $0 { return true }; return false } }
+        withExtendedLifetime(host) {}
+    }
+
+    func testAPhoneStartsANewSessionInAFolder() {
+        let tab = makeTab("printf new-session-ready; sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop(); tab.close() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("phone ready") { phone.lock.withLock { phone.ready } }
+
+        phone.send(.message(.newSession(folder: "/tmp")))
+        waitUntil("attached to the new tab") { phone.has { if case .attached(tab.id, _, _) = $0 { return true }; return false } }
+        waitUntil("its output") { phone.text(tab.id).contains("new-session-ready") }
+        XCTAssertEqual(host.newSessionFolders, ["/tmp"])
+
+        phone.send(.message(.newSession(folder: "/no/such/folder")))
+        waitUntil("refused") { phone.has { if case .notice = $0 { return true }; return false } }
         withExtendedLifetime(host) {}
     }
 

@@ -143,6 +143,22 @@ final class AppModel: ObservableObject {
         addTab(TabState(id: UUID(), sessionId: provider.newSessionID(), cwd: cwd, provider: provider.id))
     }
 
+    /// Folders that sessions ran in, most recent first, for starting a new
+    /// session in one click.
+    var recentFolders: [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for s in sessions.sorted(by: { $0.modified > $1.modified }) where !s.cwd.isEmpty {
+            guard !seen.contains(s.cwd) else { continue }
+            seen.insert(s.cwd)
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: s.cwd, isDirectory: &isDir), isDir.boolValue else { continue }
+            result.append(s.cwd)
+            if result.count == 8 { break }
+        }
+        return result
+    }
+
     func newSessionChoosingFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true

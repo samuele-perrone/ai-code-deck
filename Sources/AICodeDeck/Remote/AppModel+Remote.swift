@@ -64,6 +64,21 @@ extension AppModel: RemoteHost {
         return tab.id
     }
 
+    /// Starts a new session in a folder, in a new tab, without changing which
+    /// tab the Mac shows.
+    func remoteNewSession(folder: String) -> UUID? {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDir), isDir.boolValue else { return nil }
+        let provider = Providers.default
+        let tab = TerminalTab(state: TabState(id: UUID(), sessionId: provider.newSessionID(), cwd: folder, provider: provider.id),
+                              model: self)
+        tabs.append(tab)
+        if selectedTabID == nil { selectedTabID = tab.id }
+        save()
+        tab.startIfNeeded()
+        return tab.id
+    }
+
     func remoteSetStatus(_ status: String, for sessions: [String]) {
         guard let status = SessionStatus(rawValue: status) else { return }
         setStatus(status, for: Set(sessions))

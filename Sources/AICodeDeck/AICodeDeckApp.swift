@@ -18,6 +18,12 @@ struct AICodeDeckApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Session…") { model.newSessionChoosingFolder() }
                     .keyboardShortcut("t")
+                Menu("New Session In") {
+                    ForEach(model.recentFolders, id: \.self) { folder in
+                        Button(abbreviatePath(folder)) { model.newSession(cwd: folder) }
+                    }
+                }
+                .disabled(model.recentFolders.isEmpty)
             }
             CommandMenu("Session") {
                 Button("Rename…") {

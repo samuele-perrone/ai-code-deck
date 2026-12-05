@@ -409,14 +409,16 @@ struct TabBar: View {
                 }
                 .padding(.horizontal, 6)
             }
-            Button {
-                model.newSessionChoosingFolder()
+            Menu {
+                NewSessionMenuItems()
             } label: {
                 Image(systemName: "plus")
                     .frame(width: 28, height: 24)
             }
-            .buttonStyle(.borderless)
-            .help("New session (⌘T)")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("New session: pick a recent folder or choose one (⌘T)")
             .padding(.trailing, 6)
         }
         .frame(height: 34)
@@ -577,6 +579,24 @@ struct TerminalHost: NSViewRepresentable {
     }
 }
 
+/// "New session" choices: the recent folders, then any folder.
+struct NewSessionMenuItems: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let folders = model.recentFolders
+        if !folders.isEmpty {
+            Section("New Session In") {
+                ForEach(folders, id: \.self) { folder in
+                    Button(abbreviatePath(folder)) { model.newSession(cwd: folder) }
+                }
+            }
+            Divider()
+        }
+        Button("Choose Folder…") { model.newSessionChoosingFolder() }
+    }
+}
+
 struct EmptyState: View {
     @EnvironmentObject var model: AppModel
 
@@ -587,9 +607,26 @@ struct EmptyState: View {
                 .foregroundStyle(.secondary)
             Text("No session open")
                 .font(.title3)
-            Text("Double-click a session in the sidebar to resume it in a tab.")
+            Text("Double-click a session in the sidebar to resume it, or start a new one.")
                 .foregroundStyle(.secondary)
-            Button("New Session…") { model.newSessionChoosingFolder() }
+            if !model.recentFolders.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Start a new session in")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(model.recentFolders.prefix(5), id: \.self) { folder in
+                        Button {
+                            model.newSession(cwd: folder)
+                        } label: {
+                            Label(abbreviatePath(folder), systemImage: "folder")
+                                .frame(maxWidth: 360, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            Button("Choose Another Folder…") { model.newSessionChoosingFolder() }
                 .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
