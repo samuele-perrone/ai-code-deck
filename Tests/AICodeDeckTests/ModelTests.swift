@@ -47,4 +47,11 @@ final class ModelTests: XCTestCase {
                        #"/tmp/it\'s\ \(1\)\ \&\ \$x\;.png"#)
         XCTAssertEqual(DropTerminalView.shellEscape("/tmp/café.png"), "/tmp/café.png", "non-ASCII is left alone")
     }
+
+    func testReorderMovesAnItemToItsTargetsPlace() {
+        XCTAssertEqual(reorder(["a", "b", "c", "d"], moving: "a", to: "c"), ["b", "c", "a", "d"], "dragged right")
+        XCTAssertEqual(reorder(["a", "b", "c", "d"], moving: "d", to: "b"), ["a", "d", "b", "c"], "dragged left")
+        XCTAssertEqual(reorder(["a", "b"], moving: "a", to: "a"), ["a", "b"])
+        XCTAssertEqual(reorder(["a", "b"], moving: "x", to: "a"), ["a", "b"])
+    }
 }

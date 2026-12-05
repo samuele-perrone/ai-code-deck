@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import SwiftTerm
 
 struct ContentView: View {
@@ -423,12 +424,26 @@ struct TabBar: View {
     }
 }
 
+/// What a dragged tab carries. Its own type, so dropping it on the terminal
+/// (which accepts text) does nothing instead of typing the id into it.
+struct TabDrag: Codable, Transferable {
+    var id: UUID
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .aiCodeDeckTab)
+    }
+}
+
+extension UTType {
+    static let aiCodeDeckTab = UTType(exportedAs: "local.aicodedeck.tab")
+}
+
 struct TabChip: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var tab: TerminalTab
     let title: String
     let selected: Bool
     @State private var hovering = false
+    @State private var dropTarget = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -472,6 +487,19 @@ struct TabChip: View {
         }
         .onHover { hovering = $0 }
         .help(abbreviatePath(tab.cwd))
+        .draggable(TabDrag(id: tab.id)) {
+            Text(title).padding(6).background(.bar, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .dropDestination(for: TabDrag.self) { items, _ in
+            guard let dragged = items.first else { return false }
+            withAnimation(.easeInOut(duration: 0.15)) { model.moveTab(dragged.id, to: tab.id) }
+            return true
+        } isTargeted: { dropTarget = $0 }
+        .overlay(alignment: .leading) {
+            if dropTarget {
+                Capsule().fill(Color.accentColor).frame(width: 2, height: 20).offset(x: -3)
+            }
+        }
     }
 }
 

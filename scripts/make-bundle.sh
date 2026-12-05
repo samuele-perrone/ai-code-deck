@@ -35,6 +35,16 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSRemovableVolumesUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files on a removable volume.</string>
     <key>NSNetworkVolumesUsageDescription</key><string>A coding agent running in an AI Code Deck tab is reading files on a network volume.</string>
     <key>NSAppleEventsUsageDescription</key><string>A command run by a coding agent in an AI Code Deck tab wants to control another app.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>AI Code Deck lets your linked iPhone find this Mac and connect to it directly when Remote Access is on.</string>
+    <key>NSBonjourServices</key><array><string>_aicodedeck._tcp</string></array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.aicodedeck.tab</string>
+            <key>UTTypeDescription</key><string>AI Code Deck tab</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+        </dict>
+    </array>
 </dict>
 </plist>
 PLIST

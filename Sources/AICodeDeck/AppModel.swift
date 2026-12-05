@@ -182,6 +182,14 @@ final class AppModel: ObservableObject {
         save()
     }
 
+    /// Moves a dragged tab to where another tab is, shifting the rest along.
+    func moveTab(_ id: UUID, to target: UUID) {
+        let order = reorder(tabs.map(\.id), moving: id, to: target)
+        guard order != tabs.map(\.id) else { return }
+        tabs = order.compactMap { id in tabs.first { $0.id == id } }
+        save()
+    }
+
     func cycleTab(by delta: Int) {
         guard !tabs.isEmpty, let current = tabs.firstIndex(where: { $0.id == selectedTabID }) else { return }
         selectTab(at: (current + delta + tabs.count) % tabs.count)
@@ -372,4 +380,15 @@ final class AppModel: ObservableObject {
         guard let url = URL(string: link.url), url.scheme == "https" else { return }
         NSWorkspace.shared.open(url)
     }
+}
+
+/// The list with `item` moved to where `target` is; the others shift along.
+/// Unchanged when either is missing or they are the same.
+func reorder<T: Equatable>(_ items: [T], moving item: T, to target: T) -> [T] {
+    guard item != target,
+          let from = items.firstIndex(of: item),
+          let to = items.firstIndex(of: target) else { return items }
+    var result = items
+    result.insert(result.remove(at: from), at: to)
+    return result
 }
