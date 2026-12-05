@@ -21,7 +21,8 @@ final class PhoneDemoTests: XCTestCase {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let host = DemoHost()
         let relay = env["RELAY_URL"].flatMap(URL.init(string:))
-        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay)
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay,
+                                  uploads: directory.appendingPathComponent("Uploads"))
         server.start(port: .any, advertise: true, macName: host.remoteMacName)
         defer { server.stop(); host.tabs.forEach { $0.close() } }
 
@@ -105,6 +106,11 @@ private final class DemoHost: RemoteHost {
         tabs.first { $0.id == id }?.setRemoteSize(viewer: viewer, cols: cols, rows: rows)
     }
     func remoteRelease(viewer: UUID) { tabs.forEach { $0.setRemoteSize(viewer: viewer, cols: 0, rows: 0) } }
+    func remoteAttach(file: URL, to id: UUID) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return false }
+        tab.paste(DropTerminalView.shellEscape(file.path) + " ")
+        return true
+    }
 
     private func makeTab(session: String, script: String) -> TerminalTab {
         let tab = TerminalTab(state: TabState(id: UUID(), sessionId: session, cwd: NSTemporaryDirectory(), provider: "demo"),

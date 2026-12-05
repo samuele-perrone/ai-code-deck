@@ -28,6 +28,12 @@ private final class FakeHost: RemoteHost {
         if id == tab.id { tab.setRemoteSize(viewer: viewer, cols: cols, rows: rows) }
     }
     func remoteRelease(viewer: UUID) { tab.setRemoteSize(viewer: viewer, cols: 0, rows: 0) }
+    var attached: [URL] = []
+    func remoteAttach(file: URL, to id: UUID) -> Bool {
+        guard id == tab.id else { return false }
+        attached.append(file)
+        return true
+    }
     func remoteOpen(session: String) -> UUID? { opened.append(session); return session == "s1" ? tab.id : nil }
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
     func remoteRename(session: String, to name: String) {}
@@ -66,7 +72,7 @@ private final class TestPhone: @unchecked Sendable {
                               switch payload {
                               case .message(let m): messages.append(m)
                               case .output(let tab, let bytes): output[tab, default: Data()].append(bytes)
-                              case .input: break
+                              case .input, .upload: break
                               }
                           }
                       },
@@ -101,7 +107,7 @@ final class RemoteServerTests: XCTestCase {
     }
 
     private func startServer(host: FakeHost) -> (RemoteServer, NWEndpoint.Port) {
-        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host)
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, uploads: directory.appendingPathComponent("Uploads"))
         let port = Locked<NWEndpoint.Port?>(nil)
         server.start(port: .any, advertise: false, macName: "Test Mac") { p in port.update { _ in p } }
         waitUntil("listening") { port.value != nil }
@@ -209,7 +215,7 @@ final class RemoteServerTests: XCTestCase {
         }
         let tab = makeTab("printf via-relay; read line; printf \"relay-%s\" \"$line\"; sleep 5")
         let host = FakeHost(tab: tab)
-        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay)
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay, uploads: directory.appendingPathComponent("Uploads"))
         let relayUp = Locked(false)
         server.onRelayState = { up in relayUp.update { _ in up } }
         server.start(port: .any, advertise: false, macName: "Test Mac")
@@ -270,6 +276,46 @@ final class RemoteServerTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
+    func testAPhoneSendsAFileThatIsSavedAndAttachedToTheTab() throws {
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop(); tab.close() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("phone ready") { phone.lock.withLock { phone.ready } }
+
+        // Bigger than one piece, so it arrives in several.
+        let bytes = Data((0..<600_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let id = UUID()
+        phone.send(.message(.uploadStart(id: id, tab: tab.id, name: "../screen shot.png", size: bytes.count)))
+        for start in stride(from: 0, to: bytes.count, by: RemotePayload.uploadPiece) {
+            phone.send(.upload(id: id, bytes: bytes[start..<min(start + RemotePayload.uploadPiece, bytes.count)]))
+        }
+        phone.send(.message(.uploadEnd(id: id)))
+        waitUntil("uploaded") { phone.has { $0 == .uploaded(id: id, name: "../screen shot.png") } }
+
+        let file = try XCTUnwrap(host.attached.first)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        XCTAssertEqual(file.deletingLastPathComponent().lastPathComponent, "Uploads", "saved in the uploads folder, not where the name points")
+        XCTAssertTrue(file.lastPathComponent.hasSuffix("-screen shot.png"))
+
+        let big = UUID()
+        phone.send(.message(.uploadStart(id: big, tab: tab.id, name: "huge.mov", size: 26 * 1024 * 1024)))
+        waitUntil("too big") { phone.has { if case .uploadFailed(big, _) = $0 { return true }; return false } }
+        withExtendedLifetime(host) {}
+    }
+
+    func testSavedNamesStayInTheFolderAndNeverClash() {
+        let a = PhoneConnection.savedName("../../etc/passwd")
+        XCTAssertFalse(a.contains("/"))
+        XCTAssertTrue(a.hasSuffix("-passwd"))
+        XCTAssertTrue(PhoneConnection.savedName(".hidden").hasSuffix("-hidden"))
+        XCTAssertTrue(PhoneConnection.savedName("").hasSuffix("-file"))
+        XCTAssertNotEqual(PhoneConnection.savedName("a.jpg"), PhoneConnection.savedName("a.jpg"))
+    }
+
     // MARK: The phone's connector
 
     private func connect(_ address: MacAddress, identity: DeviceIdentity, linking: LinkInvite?,
@@ -321,7 +367,7 @@ final class RemoteServerTests: XCTestCase {
         }
         let tab = makeTab("sleep 5")
         let host = FakeHost(tab: tab)
-        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay)
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay, uploads: directory.appendingPathComponent("Uploads"))
         let relayUp = Locked(false)
         let port = Locked<NWEndpoint.Port?>(nil)
         server.onRelayState = { up in relayUp.update { _ in up } }

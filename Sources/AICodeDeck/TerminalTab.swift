@@ -73,6 +73,13 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
         process.send(data: bytes[...])
     }
 
+    /// Pastes text into the process, as the terminal does with a paste or a
+    /// dropped file (bracketed, when the program asked for that).
+    func paste(_ text: String) {
+        guard running else { return }
+        view.pasteText(text)
+    }
+
     func startIfNeeded() {
         guard !started else { return }
         start()

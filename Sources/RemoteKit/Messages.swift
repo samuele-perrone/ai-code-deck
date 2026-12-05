@@ -57,6 +57,9 @@ public enum RemoteMessage: Codable, Equatable, Sendable {
     case detached(tab: UUID)
     /// Something the phone asked for could not be done.
     case notice(String)
+    /// A file from the phone was saved on the Mac and its path pasted into the tab.
+    case uploaded(id: UUID, name: String)
+    case uploadFailed(id: UUID, reason: String)
 
     // phone → Mac
     /// Resume a session in a tab (or select its tab) and attach to it.
@@ -67,6 +70,10 @@ public enum RemoteMessage: Codable, Equatable, Sendable {
     /// the program draws for the phone's screen. Zero columns gives the size
     /// back to the Mac. A Mac that does not know this keeps its own size.
     case fit(tab: UUID, cols: Int, rows: Int)
+    /// Starts sending a file (a photo, a document) for a tab; its bytes follow
+    /// as `RemotePayload.upload` pieces, then `uploadEnd`.
+    case uploadStart(id: UUID, tab: UUID, name: String, size: Int)
+    case uploadEnd(id: UUID)
     case setStatus(sessions: [String], status: String)
     case rename(session: String, name: String)
 
@@ -82,8 +89,13 @@ public enum RemotePayload: Equatable, Sendable {
     case output(tab: UUID, bytes: Data)
     /// Keystrokes for a tab (phone → Mac).
     case input(tab: UUID, bytes: Data)
+    /// A piece of a file being sent (phone → Mac), after `uploadStart`.
+    case upload(id: UUID, bytes: Data)
 
-    private enum Kind: UInt8 { case message = 0, output = 1, input = 2 }
+    /// The size of the pieces a file is sent in.
+    public static let uploadPiece = 256 * 1024
+
+    private enum Kind: UInt8 { case message = 0, output = 1, input = 2, upload = 3 }
 
     public func encoded() -> Data {
         switch self {
@@ -93,6 +105,8 @@ public enum RemotePayload: Equatable, Sendable {
             return Data([Kind.output.rawValue]) + tab.data + bytes
         case let .input(tab, bytes):
             return Data([Kind.input.rawValue]) + tab.data + bytes
+        case let .upload(id, bytes):
+            return Data([Kind.upload.rawValue]) + id.data + bytes
         }
     }
 
@@ -103,10 +117,14 @@ public enum RemotePayload: Equatable, Sendable {
         case .message:
             guard let message = try? JSONDecoder().decode(RemoteMessage.self, from: Data(body)) else { return nil }
             self = .message(message)
-        case .output, .input:
-            guard body.count >= 16, let tab = UUID(data: body.prefix(16)) else { return nil }
+        case .output, .input, .upload:
+            guard body.count >= 16, let id = UUID(data: Data(body.prefix(16))) else { return nil }
             let bytes = Data(body.dropFirst(16))
-            self = kind == .output ? .output(tab: tab, bytes: bytes) : .input(tab: tab, bytes: bytes)
+            switch kind {
+            case .output: self = .output(tab: id, bytes: bytes)
+            case .input: self = .input(tab: id, bytes: bytes)
+            default: self = .upload(id: id, bytes: bytes)
+            }
         }
     }
 }

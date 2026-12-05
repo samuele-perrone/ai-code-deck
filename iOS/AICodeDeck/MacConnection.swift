@@ -1,6 +1,11 @@
 import Foundation
 import RemoteKit
 
+enum UploadResult {
+    case success(String)
+    case failure(String)
+}
+
 /// What a Mac sends that concerns a terminal rather than the lists.
 enum TerminalEvent {
     case attached(cols: Int, rows: Int)
@@ -33,6 +38,8 @@ final class MacConnection: ObservableObject, Identifiable {
     var onConnected: (() -> Void)?
     var onTerminal: ((UUID, TerminalEvent) -> Void)?
     var onNotice: ((String) -> Void)?
+    /// A file sent to the Mac was attached (its name) or refused (why).
+    var onUpload: ((UUID, UploadResult) -> Void)?
     /// Called once when linking succeeds or fails.
     private var linkResult: ((Result<Void, Error>) -> Void)?
 
@@ -220,6 +227,10 @@ final class MacConnection: ObservableObject, Identifiable {
                 onTerminal?(tab, .detached)
             case .notice(let text):
                 onNotice?(text)
+            case let .uploaded(id, name):
+                onUpload?(id, .success(name))
+            case let .uploadFailed(id, reason):
+                onUpload?(id, .failure(reason))
             case .ping:
                 send(.pong)
             default:
@@ -227,7 +238,7 @@ final class MacConnection: ObservableObject, Identifiable {
             }
         case let .output(tab, bytes):
             onTerminal?(tab, .output(bytes))
-        case .input:
+        case .input, .upload:
             break
         }
     }

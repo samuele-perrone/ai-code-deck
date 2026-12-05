@@ -36,6 +36,12 @@ extension AppModel: RemoteHost {
         tabs.first { $0.id == tab }?.setRemoteSize(viewer: viewer, cols: cols, rows: rows)
     }
 
+    func remoteAttach(file: URL, to tab: UUID) -> Bool {
+        guard let tab = tabs.first(where: { $0.id == tab }) else { return false }
+        tab.paste(DropTerminalView.shellEscape(file.path) + " ")
+        return true
+    }
+
     func remoteRelease(viewer: UUID) {
         tabs.forEach { $0.setRemoteSize(viewer: viewer, cols: 0, rows: 0) }
     }

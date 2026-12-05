@@ -167,6 +167,11 @@ keeps the terminals you open in its own tab strip (drag a tab to reorder).
 Terminals keep the Mac's columns and rows; the text is sized to fit the
 phone's width, and pinching zooms in.
 
+The paperclip above a terminal sends a photo (library or camera) or a file to
+that Mac, up to 25 MB. The Mac saves it in `Uploads/` in its Application
+Support folder, deletes it after a week, and pastes its path into the tab as
+dropping the file would, so the agent picks it up with your next message.
+
 Each Mac is reached on the local network first (its Bonjour service, then the
 addresses from the code); if nothing answers within a second, the relay is
 tried too, and the first encrypted handshake to finish wins
@@ -187,8 +192,8 @@ made-up sessions and tabs, and write its link code to a file:
 PHONE_DEMO=600 PHONE_DEMO_INVITE=/tmp/invite.txt swift test --filter PhoneDemo
 ```
 
-Debug builds also read `AICODEDECK_LINK`, `AICODEDECK_SHOW`, `AICODEDECK_OPEN`
-and `AICODEDECK_TYPE` from the environment (pass them to the simulator as
+Debug builds also read `AICODEDECK_LINK`, `AICODEDECK_SHOW`, `AICODEDECK_OPEN`,
+`AICODEDECK_ATTACH` and `AICODEDECK_TYPE` from the environment (pass them to the simulator as
 `SIMCTL_CHILD_…`) to link, open a tab or session and type without tapping.
 
 ## The relay

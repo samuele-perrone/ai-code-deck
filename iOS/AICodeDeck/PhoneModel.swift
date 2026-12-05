@@ -1,6 +1,7 @@
 import Foundation
 import RemoteKit
 import SwiftUI
+import UIKit
 
 /// Everything the phone shows: the linked Macs and the terminals open on the
 /// phone. All changes go through here.
@@ -47,7 +48,8 @@ final class PhoneModel: ObservableObject {
     #if DEBUG
     /// For driving the app from the command line in the simulator, where
     /// nothing can tap: `SIMCTL_CHILD_AICODEDECK_LINK=<code>` links,
-    /// `…_SHOW=1` opens the first Mac tab, `…_TYPE=<text>` types a line into it.
+    /// `…_SHOW=1` opens the first Mac tab, `…_ATTACH=1` sends it a test photo,
+    /// `…_TYPE=<text>` types a line into it.
     private func startDebugScript() {
         let env = ProcessInfo.processInfo.environment
         if let link = env["AICODEDECK_LINK"], !macs.contains(where: { LinkInvite(url: link)?.macId == $0.id }) {
@@ -73,6 +75,14 @@ final class PhoneModel: ObservableObject {
                 guard let mac = macs.first(where: { !$0.tabs.isEmpty }), let tab = mac.tabs.first else { continue }
                 show(tab, on: mac)
                 wantsTerminals = true
+                if env["AICODEDECK_ATTACH"] != nil {
+                    try? await Task.sleep(for: .seconds(2))
+                    let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+                        UIColor.systemTeal.setFill()
+                        context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+                    }
+                    if let data = image.jpegData(compressionQuality: 0.8) { upload(data, name: "test-photo.jpg") }
+                }
                 guard let text = env["AICODEDECK_TYPE"] else { return }
                 try? await Task.sleep(for: .seconds(2))
                 mac.send(.input(tab: tab.id, bytes: Data((text + "\r").utf8)))
@@ -163,6 +173,14 @@ final class PhoneModel: ObservableObject {
             self.handle(event, tab: tab, on: connection)
         }
         connection.onNotice = { [weak self] text in self?.banner = text }
+        connection.onUpload = { [weak self] id, result in
+            guard let self else { return }
+            self.uploading.remove(id)
+            switch result {
+            case .success(let name): self.banner = "Attached \(name). Add your message and send."
+            case .failure(let reason): self.banner = reason
+            }
+        }
         return connection
     }
 
@@ -256,6 +274,33 @@ final class PhoneModel: ObservableObject {
         fitToPhone = value
         if !value { releaseSizes(except: nil) }
         save()
+    }
+
+    // MARK: Sending files
+
+    /// Files on their way to a Mac.
+    @Published private(set) var uploading: Set<UUID> = []
+    static let maxUpload = 25 * 1024 * 1024
+
+    /// Sends a file to the Mac of the selected terminal, which saves it and
+    /// pastes its path into the tab, as dropping a file on it would.
+    func upload(_ data: Data, name: String) {
+        guard let ref = selected, let mac = mac(ref.mac), mac.isConnected else {
+            banner = "Connect to the Mac first."
+            return
+        }
+        guard data.count <= Self.maxUpload else {
+            banner = "That file is too big to send (the limit is 25 MB)."
+            return
+        }
+        let id = UUID()
+        uploading.insert(id)
+        banner = "Sending \(name)…"
+        mac.send(.uploadStart(id: id, tab: ref.tab, name: name, size: data.count))
+        for start in stride(from: 0, to: data.count, by: RemotePayload.uploadPiece) {
+            mac.send(.upload(id: id, bytes: data.subdata(in: start..<min(start + RemotePayload.uploadPiece, data.count))))
+        }
+        mac.send(.uploadEnd(id: id))
     }
 
     // MARK: Sizing the Mac's terminal for the phone

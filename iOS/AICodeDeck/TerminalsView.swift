@@ -26,6 +26,7 @@ struct TerminalsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                AttachMenu()
                 if !model.fitToPhone && model.zoom > 1.01 {
                     Button { model.setZoom(1) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                         .accessibilityLabel("Fit the width")
