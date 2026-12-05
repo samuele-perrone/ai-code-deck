@@ -71,7 +71,7 @@ private final class DemoHost: RemoteHost {
             session("s3", "Refactor the payment flow", "/Users/demo/Sites/shop", 90, "active"),
             session("s4", "Investigate flaky tests", "/Users/demo/Sites/api", 60 * 26, "completed"),
             session("s5", "Old experiment", "/Users/demo/Sites/lab", 60 * 24 * 9, "archived"),
-        ]
+        ].filter { !deleted.contains($0.id) }
     }
 
     var remoteTabs: [RemoteTab] {
@@ -107,6 +107,8 @@ private final class DemoHost: RemoteHost {
     }
 
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
+    var deleted: Set<String> = []
+    func remoteDelete(sessions: [String]) -> String? { deleted.formUnion(sessions); return nil }
     func remoteRename(session: String, to name: String) {}
     func remoteFit(tab id: UUID, cols: Int, rows: Int, viewer: UUID) {
         tabs.first { $0.id == id }?.setRemoteSize(viewer: viewer, cols: cols, rows: rows)

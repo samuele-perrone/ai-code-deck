@@ -38,6 +38,8 @@ private final class FakeHost: RemoteHost {
     var newSessionFolders: [String] = []
     func remoteNewSession(folder: String) -> UUID? { newSessionFolders.append(folder); return folder == "/tmp" ? tab.id : nil }
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
+    var deleted: [String] = []
+    func remoteDelete(sessions: [String]) -> String? { deleted += sessions; return nil }
     func remoteRename(session: String, to name: String) {}
 }
 
@@ -326,6 +328,20 @@ final class RemoteServerTests: XCTestCase {
 
         phone.send(.message(.newSession(folder: "/no/such/folder")))
         waitUntil("refused") { phone.has { if case .notice = $0 { return true }; return false } }
+        withExtendedLifetime(host) {}
+    }
+
+    func testAPhoneDeletesASession() {
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop(); tab.close() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("phone ready") { phone.lock.withLock { phone.ready } }
+        phone.send(.message(.delete(sessions: ["s1"])))
+        waitUntil("deleted") { host.deleted == ["s1"] }
         withExtendedLifetime(host) {}
     }
 

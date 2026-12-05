@@ -251,6 +251,14 @@ final class AppModel: ObservableObject {
     func performDelete() {
         let targets = pendingDelete
         pendingDelete = []
+        if let problem = trash(targets) { notice = problem }
+    }
+
+    /// Moves sessions' files to the Trash, closing their tabs first. Sessions
+    /// running in another terminal are left alone. Returns what went wrong,
+    /// if anything. Only called once the user has confirmed.
+    @discardableResult
+    func trash(_ targets: [SessionInfo]) -> String? {
         let fm = FileManager.default
         var skipped = 0
         var failed = 0
@@ -283,7 +291,7 @@ final class AppModel: ObservableObject {
         var parts: [String] = []
         if skipped > 0 { parts.append("\(skipped) still running in another terminal, so left alone") }
         if failed > 0 { parts.append("\(failed) could not be moved to the Trash") }
-        if !parts.isEmpty { notice = parts.joined(separator: "; ") + "." }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ") + "."
     }
 
     // MARK: Persistence and polling

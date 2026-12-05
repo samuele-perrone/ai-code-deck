@@ -24,6 +24,9 @@ protocol RemoteHost: AnyObject {
     /// Starts a new session in a folder in a new tab and returns the tab id.
     func remoteNewSession(folder: String) -> UUID?
     func remoteSetStatus(_ status: String, for sessions: [String])
+    /// Moves sessions to the Trash (the phone has confirmed). Returns what
+    /// went wrong, if anything.
+    func remoteDelete(sessions: [String]) -> String?
     func remoteRename(session: String, to name: String)
 }
 
@@ -393,6 +396,9 @@ final class PhoneConnection: @unchecked Sendable {
                 attach(tab)
             case .setStatus(let sessions, let status):
                 host.remoteSetStatus(status, for: sessions)
+            case .delete(let sessions):
+                if let problem = host.remoteDelete(sessions: sessions) { send(.notice(problem)) }
+                update(sessions: host.remoteSessions, tabs: host.remoteTabs)
             case .rename(let session, let name):
                 host.remoteRename(session: session, to: name)
             case .ping:

@@ -35,6 +35,8 @@ private struct MacSection: View {
     @ObservedObject var mac: MacConnection
     @Binding var showTerminals: Bool
     @State private var showAll = false
+    /// The session waiting for the user to confirm deleting it.
+    @State private var toDelete: RemoteSession?
 
     private static let shortList = 12
 
@@ -72,6 +74,11 @@ private struct MacSection: View {
                     .foregroundStyle(.primary)
                     LinkList(links: mac.sessions.first { $0.id == tab.session }?.links ?? [])
                 }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if let session = mac.sessions.first(where: { $0.id == tab.session }), mac.isConnected {
+                        Button("Delete", role: .destructive) { toDelete = session }
+                    }
+                }
             }
             ForEach(visibleSessions) { session in
                 SessionRow(session: session) {
@@ -79,7 +86,8 @@ private struct MacSection: View {
                     showTerminals = true
                 }
                 .disabled(!mac.isConnected)
-                .swipeActions(edge: .trailing) {
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Delete", role: .destructive) { toDelete = session }
                     if session.status == "completed" {
                         Button("Active") { model.setStatus("active", for: session, on: mac) }
                             .tint(.blue)
@@ -104,6 +112,14 @@ private struct MacSection: View {
                 Spacer()
                 RouteBadge(state: mac.state)
             }
+        }
+        .confirmationDialog("Delete “\(toDelete?.title ?? "")”?", isPresented: Binding(
+            get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }
+        ), titleVisibility: .visible, presenting: toDelete) { session in
+            Button("Move to Trash", role: .destructive) { model.delete(session, on: mac) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its transcript goes to the Trash on \(mac.mac.name), so it can still be put back from Finder. A tab open on the Mac closes.")
         }
     }
 

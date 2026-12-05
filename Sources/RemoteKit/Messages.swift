@@ -77,6 +77,8 @@ public enum RemoteMessage: Codable, Equatable, Sendable {
     case uploadStart(id: UUID, tab: UUID, name: String, size: Int)
     case uploadEnd(id: UUID)
     case setStatus(sessions: [String], status: String)
+    /// Move sessions to the Trash on the Mac. The phone asks the user first.
+    case delete(sessions: [String])
     case rename(session: String, name: String)
 
     // both ways

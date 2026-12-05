@@ -79,6 +79,10 @@ extension AppModel: RemoteHost {
         return tab.id
     }
 
+    func remoteDelete(sessions keys: [String]) -> String? {
+        trash(keys.compactMap { session($0) })
+    }
+
     func remoteSetStatus(_ status: String, for sessions: [String]) {
         guard let status = SessionStatus(rawValue: status) else { return }
         setStatus(status, for: Set(sessions))

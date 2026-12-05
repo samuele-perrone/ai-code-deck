@@ -274,6 +274,16 @@ final class PhoneModel: ObservableObject {
         save()
     }
 
+    /// Moves a session to the Trash on the Mac (the user has confirmed). Its
+    /// tab closes there, and so does the phone's.
+    func delete(_ session: RemoteSession, on mac: MacConnection) {
+        for tab in mac.tabs where tab.session == session.id {
+            let ref = PhoneTabRef(mac: mac.id, tab: tab.id)
+            if tabs.contains(ref) { close(ref) }
+        }
+        mac.send(.delete(sessions: [session.id]))
+    }
+
     func setStatus(_ status: String, for session: RemoteSession, on mac: MacConnection) {
         mac.send(.setStatus(sessions: [session.id], status: status))
     }
