@@ -24,6 +24,10 @@ private final class FakeHost: RemoteHost {
         return tab.output
     }
     func remoteInput(_ bytes: [UInt8], to id: UUID) { if id == tab.id { tab.sendInput(bytes) } }
+    func remoteFit(tab id: UUID, cols: Int, rows: Int, viewer: UUID) {
+        if id == tab.id { tab.setRemoteSize(viewer: viewer, cols: cols, rows: rows) }
+    }
+    func remoteRelease(viewer: UUID) { tab.setRemoteSize(viewer: viewer, cols: 0, rows: 0) }
     func remoteOpen(session: String) -> UUID? { opened.append(session); return session == "s1" ? tab.id : nil }
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
     func remoteRename(session: String, to name: String) {}
@@ -233,6 +237,35 @@ final class RemoteServerTests: XCTestCase {
         channel.send(RemotePayload.input(tab: tab.id, bytes: Data("hi\r".utf8)).encoded())
         waitUntil("input through the relay") { String(decoding: received.value, as: UTF8.self).contains("relay-hi") }
         channel.close()
+        withExtendedLifetime(host) {}
+    }
+
+    func testAPhoneSizesATabForItsScreenAndGivesItBack() {
+        let tab = makeTab("while true; do sleep 0.2; printf .; done")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop(); tab.close() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("phone ready") { phone.lock.withLock { phone.ready } }
+        phone.send(.message(.attach(tab: tab.id)))
+        waitUntil("attached") { phone.has { if case .attached = $0 { return true }; return false } }
+        let original = tab.output.terminalSize
+
+        phone.send(.message(.fit(tab: tab.id, cols: 44, rows: 50)))
+        waitUntil("sized for the phone") { phone.has { $0 == .resized(tab: tab.id, cols: 44, rows: 50) } }
+        XCTAssertTrue(tab.phoneSized)
+
+        phone.send(.message(.fit(tab: tab.id, cols: 0, rows: 0)))
+        waitUntil("given back") { tab.output.terminalSize == original }
+        XCTAssertFalse(tab.phoneSized)
+
+        // A phone that goes away gives the size back too.
+        phone.send(.message(.fit(tab: tab.id, cols: 44, rows: 50)))
+        waitUntil("sized again") { tab.phoneSized }
+        phone.channel?.close()
+        waitUntil("given back on disconnect") { !tab.phoneSized && tab.output.terminalSize == original }
         withExtendedLifetime(host) {}
     }
 

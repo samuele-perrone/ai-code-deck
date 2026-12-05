@@ -11,7 +11,7 @@ struct TerminalsView: View {
             TabStrip()
             Divider()
             ZStack(alignment: .top) {
-                TerminalScreenView(terminal: model.selectedTerminal, zoom: model.zoom) { model.setZoom($0) }
+                TerminalScreenView(terminal: model.selectedTerminal)
                     .ignoresSafeArea(.container, edges: .bottom)
                 if let ref = model.selected {
                     TerminalStatus(ref: ref)
@@ -26,7 +26,7 @@ struct TerminalsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if model.zoom > 1.01 {
+                if !model.fitToPhone && model.zoom > 1.01 {
                     Button { model.setZoom(1) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                         .accessibilityLabel("Fit the width")
                 }
@@ -41,6 +41,7 @@ struct TerminalsView: View {
             }
         }
         .onChange(of: model.selected) { _, _ in model.selectionChanged() }
+        .onDisappear { model.leftTerminals() }
     }
 }
 

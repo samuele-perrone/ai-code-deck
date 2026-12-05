@@ -128,10 +128,21 @@ final class PhoneTerminal: NSObject, ObservableObject, Identifiable, TerminalVie
 /// scrolls sideways when zoomed in. Pinch to zoom.
 final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
     private let scroll = UIScrollView()
+    /// Fit mode: the Mac sizes the terminal for this screen at `textSize`.
+    /// Otherwise the Mac's size is mirrored and `zoom` scales it (1 = fit width).
+    var fitMode = true {
+        didSet { if fitMode != oldValue { setNeedsLayout() } }
+    }
+    var textSize: CGFloat = 11 {
+        didSet { if textSize != oldValue { setNeedsLayout() } }
+    }
     var zoom: CGFloat = 1 {
         didSet { if zoom != oldValue { setNeedsLayout() } }
     }
     var onZoom: ((CGFloat) -> Void)?
+    var onTextSize: ((CGFloat) -> Void)?
+    /// The columns and rows that fit this screen at `textSize`.
+    var onWantSize: ((PhoneTabRef, Int, Int) -> Void)?
     private var pinchStart: CGFloat = 1
 
     var terminal: PhoneTerminal? {
@@ -162,8 +173,23 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
         super.layoutSubviews()
         scroll.frame = bounds
         guard let terminal else { return }
+        let available = CGSize(width: max(bounds.width - 8, 50), height: max(bounds.height - 8, 50))
         MainActor.assumeIsolated {
-            terminal.fit(width: max(bounds.width - 8, 50) * zoom)
+            if fitMode {
+                let scale = max(traitCollection.displayScale, 1)
+                let font = UIFont.monospacedSystemFont(ofSize: textSize, weight: .regular)
+                let cell = CGSize(
+                    width: (textSize * PhoneTerminal.columnWidthPerPoint * scale).rounded() / scale,
+                    height: ceil((font.ascender - font.descender + font.leading) * scale) / scale)
+                let cols = max(Int(available.width / cell.width), 20)
+                let rows = max(Int(available.height / cell.height), 8)
+                onWantSize?(terminal.ref, cols, rows)
+                // Until the Mac answers (or if it is too old to), the text
+                // fits the width as when mirroring.
+                terminal.fit(width: min(available.width, cell.width * CGFloat(max(terminal.cols, 1)) + 0.5))
+            } else {
+                terminal.fit(width: available.width * zoom)
+            }
             let size = terminal.view.frame.size
             terminal.view.frame.origin = CGPoint(x: max((bounds.width - size.width) / 2, 0), y: 4)
             scroll.contentSize = CGSize(width: max(size.width, bounds.width), height: size.height + 8)
@@ -172,10 +198,18 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
 
     @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
         switch pinch.state {
-        case .began: pinchStart = zoom
-        case .changed: zoom = min(max(pinchStart * pinch.scale, 1), 4)
-        case .ended, .cancelled: onZoom?(zoom)
-        default: break
+        case .began:
+            pinchStart = fitMode ? textSize : zoom
+        case .changed:
+            if fitMode {
+                textSize = min(max(pinchStart * pinch.scale, 7), 24).rounded()
+            } else {
+                zoom = min(max(pinchStart * pinch.scale, 1), 4)
+            }
+        case .ended, .cancelled:
+            if fitMode { onTextSize?(textSize) } else { onZoom?(zoom) }
+        default:
+            break
         }
     }
 
@@ -184,20 +218,20 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
 }
 
 struct TerminalScreenView: UIViewRepresentable {
+    @EnvironmentObject private var model: PhoneModel
     let terminal: PhoneTerminal?
-    let zoom: Double
-    let onZoom: (Double) -> Void
 
-    func makeUIView(context: Context) -> TerminalContainer {
-        let view = TerminalContainer()
-        view.onZoom = { onZoom(Double($0)) }
-        return view
-    }
+    func makeUIView(context: Context) -> TerminalContainer { TerminalContainer() }
 
     func updateUIView(_ view: TerminalContainer, context: Context) {
+        let model = self.model
         view.terminal = terminal
-        view.zoom = CGFloat(zoom)
-        view.onZoom = { onZoom(Double($0)) }
+        view.fitMode = model.fitToPhone
+        view.textSize = CGFloat(model.textSize)
+        view.zoom = CGFloat(model.zoom)
+        view.onZoom = { model.setZoom(Double($0)) }
+        view.onTextSize = { model.setTextSize(Double($0)) }
+        view.onWantSize = { ref, cols, rows in model.wantSize(ref, cols: cols, rows: rows) }
         view.setNeedsLayout()
     }
 }

@@ -101,6 +101,10 @@ private final class DemoHost: RemoteHost {
 
     func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
     func remoteRename(session: String, to name: String) {}
+    func remoteFit(tab id: UUID, cols: Int, rows: Int, viewer: UUID) {
+        tabs.first { $0.id == id }?.setRemoteSize(viewer: viewer, cols: cols, rows: rows)
+    }
+    func remoteRelease(viewer: UUID) { tabs.forEach { $0.setRemoteSize(viewer: viewer, cols: 0, rows: 0) } }
 
     private func makeTab(session: String, script: String) -> TerminalTab {
         let tab = TerminalTab(state: TabState(id: UUID(), sessionId: session, cwd: NSTemporaryDirectory(), provider: "demo"),

@@ -32,6 +32,14 @@ extension AppModel: RemoteHost {
         tabs.first { $0.id == tab }?.sendInput(bytes)
     }
 
+    func remoteFit(tab: UUID, cols: Int, rows: Int, viewer: UUID) {
+        tabs.first { $0.id == tab }?.setRemoteSize(viewer: viewer, cols: cols, rows: rows)
+    }
+
+    func remoteRelease(viewer: UUID) {
+        tabs.forEach { $0.setRemoteSize(viewer: viewer, cols: 0, rows: 0) }
+    }
+
     /// Opens the session in a new tab without changing which tab the Mac
     /// shows. Sessions running in another terminal are refused, as two
     /// processes would write to the same transcript.

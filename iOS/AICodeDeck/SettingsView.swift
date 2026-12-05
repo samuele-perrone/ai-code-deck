@@ -18,6 +18,13 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Fit Terminals to This iPhone", isOn: Binding(
+                        get: { model.fitToPhone }, set: { model.setFitToPhone($0) }))
+                } footer: {
+                    Text("While you look at a terminal here, the Mac sizes it for this screen so the text is readable; it goes back to the Mac's size when you move on. Pinch to change the text size. Off shows the Mac's full width, scaled down.")
+                }
+
+                Section {
                     if model.macs.isEmpty {
                         Text("No Macs linked yet.").foregroundStyle(.secondary)
                     }

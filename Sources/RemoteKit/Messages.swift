@@ -63,6 +63,10 @@ public enum RemoteMessage: Codable, Equatable, Sendable {
     case open(session: String)
     case attach(tab: UUID)
     case detach(tab: UUID)
+    /// Size the tab's terminal for this phone while it is looking at it, so
+    /// the program draws for the phone's screen. Zero columns gives the size
+    /// back to the Mac. A Mac that does not know this keeps its own size.
+    case fit(tab: UUID, cols: Int, rows: Int)
     case setStatus(sessions: [String], status: String)
     case rename(session: String, name: String)
 

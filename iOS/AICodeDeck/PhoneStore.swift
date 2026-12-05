@@ -32,6 +32,10 @@ struct PhoneState: Codable, Equatable {
     var phoneName: String?
     /// Terminal text size relative to fitting the Mac's columns on screen.
     var zoom: Double?
+    /// Size the Mac's terminal for this phone (on unless turned off).
+    var fitToPhone: Bool?
+    /// Text size in points when fitting.
+    var textSize: Double?
 }
 
 /// The phone's key in the Keychain (it never leaves the phone) and its state

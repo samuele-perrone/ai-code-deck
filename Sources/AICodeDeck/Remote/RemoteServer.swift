@@ -12,6 +12,10 @@ protocol RemoteHost: AnyObject {
     /// The tab's output, starting its process first if it has not run yet.
     func remoteOutput(for tab: UUID) -> TerminalOutput?
     func remoteInput(_ bytes: [UInt8], to tab: UUID)
+    /// Sizes the tab's terminal for a phone (`viewer`); zero columns undoes it.
+    func remoteFit(tab: UUID, cols: Int, rows: Int, viewer: UUID)
+    /// Undoes every size a phone asked for, when it goes away.
+    func remoteRelease(viewer: UUID)
     /// Opens the session in a tab (or finds its tab) and returns the tab id.
     func remoteOpen(session: String) -> UUID?
     func remoteSetStatus(_ status: String, for sessions: [String])
@@ -227,6 +231,8 @@ final class PhoneConnection: @unchecked Sendable {
     private let store: RemoteStore
     private let onClose: @Sendable () -> Void
     private let onReadyHandler: @Sendable () -> Void
+    /// Identifies this connection to the tabs it sizes.
+    private let viewer = UUID()
     private let lock = NSLock()
     private var peer: SecureChannel.Peer?
     private var attached: [UUID: (output: TerminalOutput, feed: UUID, size: (Int, Int))] = [:]
@@ -258,13 +264,22 @@ final class PhoneConnection: @unchecked Sendable {
             DispatchQueue.main.async { self?.handle(payload) }
         }, onClose: { [weak self] _ in
             self?.detachAll()
+            self?.releaseSizes()
             self?.onClose()
         })
     }
 
     func close() {
         detachAll()
+        releaseSizes()
         channel.close()
+    }
+
+    private func releaseSizes() {
+        let viewer = self.viewer
+        DispatchQueue.main.async { [weak host = self.host] in
+            MainActor.assumeIsolated { host?.remoteRelease(viewer: viewer) }
+        }
     }
 
     private func send(_ message: RemoteMessage) {
@@ -309,6 +324,9 @@ final class PhoneConnection: @unchecked Sendable {
                 attach(tab)
             case .detach(let tab):
                 detach(tab, tell: false)
+                host.remoteFit(tab: tab, cols: 0, rows: 0, viewer: viewer)
+            case let .fit(tab, cols, rows):
+                host.remoteFit(tab: tab, cols: cols, rows: rows, viewer: viewer)
             case .open(let session):
                 guard let tab = host.remoteOpen(session: session) else {
                     send(.notice("That session could not be opened."))

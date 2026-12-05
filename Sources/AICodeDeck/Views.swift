@@ -526,6 +526,24 @@ struct TerminalPane: View {
             }
             TerminalHost(tab: tab)
                 .padding(6)
+                .overlay(alignment: .topTrailing) { PhoneSizedBadge(tab: tab) }
+        }
+    }
+}
+
+/// Says why the terminal looks narrow while an iPhone has sized it.
+struct PhoneSizedBadge: View {
+    @ObservedObject var tab: TerminalTab
+
+    var body: some View {
+        if tab.phoneSized {
+            Label("Sized for an iPhone", systemImage: "iphone")
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.regularMaterial, in: Capsule())
+                .padding(12)
+                .help("An iPhone is using this tab, so the terminal is sized for its screen. It goes back to this window's size when the phone moves on.")
         }
     }
 }

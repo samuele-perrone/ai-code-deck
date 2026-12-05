@@ -12,6 +12,8 @@ final class PhoneModel: ObservableObject {
     @Published var selected: PhoneTabRef?
     @Published var phoneName: String
     @Published var zoom: Double
+    @Published private(set) var fitToPhone: Bool
+    @Published private(set) var textSize: Double
     /// A message to show briefly (a Mac's notice, a link result).
     @Published var banner: String?
     @Published private(set) var linking = false
@@ -28,6 +30,8 @@ final class PhoneModel: ObservableObject {
         let state = store.load()
         phoneName = state.phoneName ?? "iPhone"
         zoom = state.zoom ?? 1
+        fitToPhone = state.fitToPhone ?? true
+        textSize = state.textSize ?? 11
         macs = state.macs.map(makeConnection)
         tabs = state.tabs.filter { ref in state.macs.contains { $0.id == ref.mac } }
         selected = state.selected.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first
@@ -89,6 +93,8 @@ final class PhoneModel: ObservableObject {
             macs.forEach { $0.start() }
         } else {
             macs.forEach { $0.stop() }
+            // The Macs give back the sizes when the connections close.
+            claimed = [:]
             terminals.values.forEach { $0.live = false }
             // Keeps names the Macs sent while connected.
             save()
@@ -148,6 +154,8 @@ final class PhoneModel: ObservableObject {
         }
         connection.onConnected = { [weak self, weak connection] in
             guard let self, let connection else { return }
+            // A new connection starts with the Mac's own sizes.
+            self.claimed = self.claimed.filter { $0.key.mac != connection.id }
             self.reattach(connection)
         }
         connection.onTerminal = { [weak self, weak connection] tab, event in
@@ -212,6 +220,7 @@ final class PhoneModel: ObservableObject {
     /// Closes a terminal on the phone. The tab stays open on the Mac.
     func close(_ ref: PhoneTabRef) {
         mac(ref.mac)?.send(.detach(tab: ref.tab))
+        claimed[ref] = nil
         terminals[ref]?.view.removeFromSuperview()
         terminals[ref] = nil
         if let index = tabs.firstIndex(of: ref) {
@@ -236,6 +245,56 @@ final class PhoneModel: ObservableObject {
     func setZoom(_ value: Double) {
         zoom = value
         save()
+    }
+
+    func setTextSize(_ value: Double) {
+        textSize = value
+        save()
+    }
+
+    func setFitToPhone(_ value: Bool) {
+        fitToPhone = value
+        if !value { releaseSizes(except: nil) }
+        save()
+    }
+
+    // MARK: Sizing the Mac's terminal for the phone
+
+    /// The sizes this phone asked the Macs for, by tab.
+    private var claimed: [PhoneTabRef: (cols: Int, rows: Int)] = [:]
+    private var pendingSize: Task<Void, Never>?
+
+    /// The screen fits `cols` × `rows` for this tab. Only the selected tab is
+    /// sized for the phone; the request waits for the size to settle, as it
+    /// changes while pinching or as the keyboard slides in.
+    func wantSize(_ ref: PhoneTabRef, cols: Int, rows: Int) {
+        guard fitToPhone, ref == selected else { return }
+        if let current = claimed[ref], current == (cols, rows) {
+            pendingSize?.cancel()
+            return
+        }
+        pendingSize?.cancel()
+        pendingSize = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let self, !Task.isCancelled, self.selected == ref,
+                  let mac = self.mac(ref.mac), mac.isConnected else { return }
+            self.claimed[ref] = (cols, rows)
+            mac.send(.fit(tab: ref.tab, cols: cols, rows: rows))
+        }
+    }
+
+    /// Back on the list: the Mac gets its size back until a terminal shows again.
+    func leftTerminals() {
+        pendingSize?.cancel()
+        releaseSizes(except: nil)
+    }
+
+    /// Gives tabs other than `kept` back their Mac size.
+    private func releaseSizes(except kept: PhoneTabRef?) {
+        for ref in claimed.keys where ref != kept {
+            mac(ref.mac)?.send(.fit(tab: ref.tab, cols: 0, rows: 0))
+            claimed[ref] = nil
+        }
     }
 
     private func reattach(_ mac: MacConnection) {
@@ -270,8 +329,11 @@ final class PhoneModel: ObservableObject {
 
     private func save() {
         store.save(PhoneState(macs: macs.map(\.mac), tabs: tabs, selected: selected,
-                              phoneName: phoneName, zoom: zoom))
+                              phoneName: phoneName, zoom: zoom, fitToPhone: fitToPhone, textSize: textSize))
     }
 
-    func selectionChanged() { save() }
+    func selectionChanged() {
+        releaseSizes(except: selected)
+        save()
+    }
 }

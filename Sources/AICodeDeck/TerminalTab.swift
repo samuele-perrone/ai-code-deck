@@ -16,6 +16,8 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
     @Published var sessionId: String
     @Published var busy = false
     @Published var exitMessage: String?
+    /// A phone has sized the terminal for its screen (see `setRemoteSize`).
+    @Published private(set) var phoneSized = false
 
     let view: TerminalView
     /// What the process writes, for remote viewers.
@@ -28,6 +30,10 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
     private var running = false
     private var closing = false
     private var startedAt = Date()
+    /// The size the Mac's window gives the terminal.
+    private var viewSize = (cols: 80, rows: 24)
+    /// Phones that asked for their own size, most recent last.
+    private var remoteSizes: [(viewer: UUID, cols: Int, rows: Int)] = []
 
     /// `provider` overrides the one named in `state`; tests pass a stand-in.
     init(state: TabState, model: AppModel?, provider: (any SessionProvider)? = nil) {
@@ -101,7 +107,8 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
         running = true
         output.reset()
         let dimensions = view.terminalDimensions
-        updateSize(cols: dimensions.cols, rows: dimensions.rows)
+        viewSize = (dimensions.cols, dimensions.rows)
+        applySize()
         process.startProcess(
             executable: shell,
             args: ["-l", "-i", "-c", command],
@@ -117,6 +124,23 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
             running = false
             process.terminate()
         }
+    }
+
+    /// A phone looking at this tab sizes the process's terminal for its own
+    /// screen, so the program draws for the phone; zero gives it back. The
+    /// Mac's view keeps its grid and shows the narrower output until then.
+    func setRemoteSize(viewer: UUID, cols: Int, rows: Int) {
+        remoteSizes.removeAll { $0.viewer == viewer }
+        if cols > 0, rows > 0 {
+            remoteSizes.append((viewer, min(cols, 500), min(rows, 300)))
+        }
+        applySize()
+    }
+
+    private func applySize() {
+        let size = remoteSizes.last.map { ($0.cols, $0.rows) } ?? viewSize
+        phoneSized = !remoteSizes.isEmpty
+        updateSize(cols: size.0, rows: size.1)
     }
 
     private func updateSize(cols: Int, rows: Int) {
@@ -148,7 +172,10 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
     // MARK: TerminalViewDelegate
 
     nonisolated func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
-        MainActor.assumeIsolated { updateSize(cols: newCols, rows: newRows) }
+        MainActor.assumeIsolated {
+            viewSize = (newCols, newRows)
+            applySize()
+        }
     }
 
     nonisolated func send(source: TerminalView, data: ArraySlice<UInt8>) {
