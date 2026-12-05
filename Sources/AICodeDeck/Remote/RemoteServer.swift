@@ -327,6 +327,7 @@ final class PhoneConnection: @unchecked Sendable {
                 host.remoteFit(tab: tab, cols: 0, rows: 0, viewer: viewer)
             case let .fit(tab, cols, rows):
                 host.remoteFit(tab: tab, cols: cols, rows: rows, viewer: viewer)
+                sendSizeIfChanged(tab)
             case .open(let session):
                 guard let tab = host.remoteOpen(session: session) else {
                     send(.notice("That session could not be opened."))
@@ -365,6 +366,18 @@ final class PhoneConnection: @unchecked Sendable {
             channel.send(RemotePayload.output(tab: tab, bytes: Data(slice)).encoded())
         }
         lock.unlock()
+    }
+
+    /// Tells the phone about a new size now, rather than with the next
+    /// output, which an idle program may not send for a while.
+    private func sendSizeIfChanged(_ tab: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = attached[tab] else { return }
+        let size = entry.output.terminalSize
+        guard size != entry.size else { return }
+        attached[tab]?.size = (size.cols, size.rows)
+        send(.resized(tab: tab, cols: size.cols, rows: size.rows))
     }
 
     private func forward(_ tab: UUID, _ bytes: ArraySlice<UInt8>) {

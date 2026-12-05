@@ -241,7 +241,8 @@ final class RemoteServerTests: XCTestCase {
     }
 
     func testAPhoneSizesATabForItsScreenAndGivesItBack() {
-        let tab = makeTab("while true; do sleep 0.2; printf .; done")
+        // Silent after starting: the new size must arrive without any output.
+        let tab = makeTab("printf ready; sleep 30")
         let host = FakeHost(tab: tab)
         let (server, port) = startServer(host: host)
         defer { server.stop(); tab.close() }

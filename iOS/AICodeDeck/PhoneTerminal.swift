@@ -184,9 +184,10 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
                 let cols = max(Int(available.width / cell.width), 20)
                 let rows = max(Int(available.height / cell.height), 8)
                 onWantSize?(terminal.ref, cols, rows)
-                // Until the Mac answers (or if it is too old to), the text
-                // fits the width as when mirroring.
-                terminal.fit(width: min(available.width, cell.width * CGFloat(max(terminal.cols, 1)) + 0.5))
+                // The text takes the chosen size at once, even before the Mac
+                // has resized the terminal (an older Mac never does: then it
+                // scrolls sideways), so a pinch shows straight away.
+                terminal.fit(width: cell.width * CGFloat(max(terminal.cols, 1)) + 0.5)
             } else {
                 terminal.fit(width: available.width * zoom)
             }
