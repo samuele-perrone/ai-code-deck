@@ -1,0 +1,200 @@
+import Network
+import RemoteKit
+import XCTest
+@testable import AICodeDeck
+
+/// Plays the app: one session with one real tab running a script.
+@MainActor
+private final class FakeHost: RemoteHost {
+    let tab: TerminalTab
+    var statuses: [String: String] = [:]
+    var opened: [String] = []
+    init(tab: TerminalTab) { self.tab = tab }
+
+    var remoteMacName: String { "Test Mac" }
+    var remoteSessions: [RemoteSession] {
+        [RemoteSession(id: "s1", title: "Fix the build", folder: "/tmp", status: statuses["s1"] ?? "active",
+                       modified: Date(timeIntervalSince1970: 1_800_000_000),
+                       links: [RemoteLink(url: "https://claude.ai/artifact/abc", title: "Plan")], runningElsewhere: false)]
+    }
+    var remoteTabs: [RemoteTab] { [RemoteTab(id: tab.id, session: "s1", title: "Fix the build", busy: false, stopped: nil)] }
+    func remoteOutput(for id: UUID) -> TerminalOutput? {
+        guard id == tab.id else { return nil }
+        tab.startIfNeeded()
+        return tab.output
+    }
+    func remoteInput(_ bytes: [UInt8], to id: UUID) { if id == tab.id { tab.sendInput(bytes) } }
+    func remoteOpen(session: String) -> UUID? { opened.append(session); return session == "s1" ? tab.id : nil }
+    func remoteSetStatus(_ status: String, for sessions: [String]) { sessions.forEach { statuses[$0] = status } }
+    func remoteRename(session: String, to name: String) {}
+}
+
+private struct ScriptProvider: SessionProvider {
+    let id = "script", name = "Script"
+    let script: String
+    func scanSessions(cache: inout [String: SessionScanner.CacheEntry]) -> [SessionInfo] { [] }
+    func sessionExists(_ sessionId: String) -> Bool { false }
+    func newSessionID() -> String { UUID().uuidString }
+    func command(sessionId: String, resume: Bool) -> String { "/bin/sh -c '\(script)'" }
+    func sidecars(for session: SessionInfo) -> [URL] { [] }
+}
+
+/// A phone for tests: connects over TCP and records what arrives.
+private final class TestPhone: @unchecked Sendable {
+    let identity: DeviceIdentity
+    let lock = NSLock()
+    init(identity: DeviceIdentity = DeviceIdentity()) { self.identity = identity }
+    var messages: [RemoteMessage] = []
+    var output: [UUID: Data] = [:]
+    var ready = false
+    var closedError: Error??
+    var channel: SecureChannel?
+
+    func connect(port: NWEndpoint.Port, macId: String, macKey: Data, linking: LinkInvite?) {
+        let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+        let channel = SecureChannel(transport: StreamTransport(connection: connection),
+                                    role: .client(identity: identity, name: "Test iPhone", macId: macId, macKey: macKey, linking: linking))
+        self.channel = channel
+        channel.start(onReady: { [self] _ in lock.withLock { ready = true } },
+                      onPayload: { [self] data in
+                          guard let payload = RemotePayload(data) else { return }
+                          lock.withLock {
+                              switch payload {
+                              case .message(let m): messages.append(m)
+                              case .output(let tab, let bytes): output[tab, default: Data()].append(bytes)
+                              case .input: break
+                              }
+                          }
+                      },
+                      onClose: { [self] error in lock.withLock { closedError = .some(error) } })
+    }
+
+    func send(_ payload: RemotePayload) { channel?.send(payload.encoded()) }
+    func text(_ tab: UUID) -> String { lock.withLock { String(decoding: output[tab] ?? Data(), as: UTF8.self) } }
+    func has(_ match: (RemoteMessage) -> Bool) -> Bool { lock.withLock { messages.contains(where: match) } }
+}
+
+@MainActor
+final class RemoteServerTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUp() {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("remote-tests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+
+    private func waitUntil(_ what: String, timeout: TimeInterval = 10, _ condition: @escaping () -> Bool) {
+        let done = expectation(description: what)
+        func poll() {
+            if condition() { done.fulfill() } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { poll() }
+            }
+        }
+        poll()
+        wait(for: [done], timeout: timeout)
+    }
+
+    private func startServer(host: FakeHost) -> (RemoteServer, NWEndpoint.Port) {
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host)
+        let port = Locked<NWEndpoint.Port?>(nil)
+        server.start(port: .any, advertise: false, macName: "Test Mac") { p in port.update { _ in p } }
+        waitUntil("listening") { port.value != nil }
+        return (server, port.value!)
+    }
+
+    private func makeTab(_ script: String) -> TerminalTab {
+        TerminalTab(state: TabState(id: UUID(), sessionId: "s1", cwd: NSTemporaryDirectory(), provider: "script"),
+                    model: nil, provider: ScriptProvider(script: script))
+    }
+
+    func testAPhoneLinksListsSessionsWatchesATabAndTypesIntoIt() {
+        let tab = makeTab("printf ready-for-input; read line; printf \"echo-%s\" \"$line\"; sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop(); tab.close() }
+
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("phone ready") { phone.lock.withLock { phone.ready } }
+        XCTAssertEqual(server.store.phones.map(\.name), ["Test iPhone"], "linking stores the phone")
+
+        waitUntil("lists arrive") { phone.has { if case .sessions = $0 { return true }; return false } && phone.has { if case .tabs = $0 { return true }; return false } }
+        XCTAssertTrue(phone.has { $0 == .hello(macName: "Test Mac", version: 1) })
+        XCTAssertTrue(phone.has { if case .sessions(let s) = $0 { return s.first?.links.first?.title == "Plan" }; return false })
+
+        phone.send(.message(.attach(tab: tab.id)))
+        waitUntil("output reaches the phone") { phone.text(tab.id).contains("ready-for-input") }
+        XCTAssertTrue(phone.has { if case .attached(let id, _, _) = $0 { return id == tab.id }; return false })
+
+        phone.send(.input(tab: tab.id, bytes: Data("hello\r".utf8)))
+        waitUntil("typed input comes back") { phone.text(tab.id).contains("echo-hello") }
+
+        phone.send(.message(.setStatus(sessions: ["s1"], status: "completed")))
+        waitUntil("status applied") { host.statuses["s1"] == "completed" }
+        server.broadcast()
+        waitUntil("new list sent") { phone.has { if case .sessions(let s) = $0 { return s.first?.status == "completed" }; return false } }
+        withExtendedLifetime(phone) {}
+    }
+
+    func testTheInviteLinksOnlyOnePhoneAndUnknownPhonesAreRefused() {
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop() }
+        let invite = server.makeInvite(macName: "Test Mac")
+
+        let first = TestPhone()
+        first.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("first links") { first.lock.withLock { first.ready } }
+
+        let second = TestPhone()
+        second.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("second refused") { second.lock.withLock { second.closedError != nil } }
+        XCTAssertFalse(second.lock.withLock { second.ready }, "an invite is single use")
+
+        let stranger = TestPhone()
+        stranger.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: nil)
+        waitUntil("stranger refused") { stranger.lock.withLock { stranger.closedError != nil } }
+        XCTAssertEqual(server.store.phones.count, 1)
+        withExtendedLifetime([first, second, stranger]) {}
+        withExtendedLifetime(host) {}
+    }
+
+    func testRemovingAPhoneDisconnectsItAndItCannotComeBack() {
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("linked") { phone.lock.withLock { phone.ready } }
+
+        guard let linked = server.store.phones.first else { return XCTFail("not linked") }
+        server.unlink(linked.id)
+        waitUntil("disconnected") { phone.lock.withLock { phone.closedError != nil } }
+        XCTAssertTrue(server.store.phones.isEmpty)
+        XCTAssertFalse(server.store.isLinked(phone.identity.publicKey))
+        withExtendedLifetime(host) {}
+    }
+
+    func testALinkedPhoneReconnectsWithoutAnInvite() {
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let phone = TestPhone()
+        phone.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: invite)
+        waitUntil("linked") { phone.lock.withLock { phone.ready } }
+        phone.channel?.close()
+
+        let later = TestPhone(identity: phone.identity)
+        later.connect(port: port, macId: invite.macId, macKey: invite.macKey, linking: nil)
+        waitUntil("reconnected") { later.lock.withLock { later.ready } }
+        withExtendedLifetime(host) {}
+    }
+}

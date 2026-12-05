@@ -24,7 +24,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AICodeDeckTests",
-            dependencies: ["AICodeDeck"],
+            dependencies: ["AICodeDeck", "RemoteKit"],
             path: "Tests/AICodeDeckTests"
         ),
         .testTarget(
