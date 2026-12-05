@@ -235,4 +235,87 @@ final class RemoteServerTests: XCTestCase {
         channel.close()
         withExtendedLifetime(host) {}
     }
+
+    // MARK: The phone's connector
+
+    private func connect(_ address: MacAddress, identity: DeviceIdentity, linking: LinkInvite?,
+                         relayDelay: TimeInterval = 1) -> (MacConnector, Result<MacConnector.Connected, Error>, Locked<[RemoteMessage]>) {
+        let messages = Locked<[RemoteMessage]>([])
+        let outcome = Locked<Result<MacConnector.Connected, Error>?>(nil)
+        let connector = MacConnector(address: address, identity: identity, phoneName: "Connector phone",
+                                     linking: linking, browse: false, relayDelay: relayDelay)
+        connector.start(onPayload: { data in
+            if case .message(let m) = RemotePayload(data) { messages.update { $0 + [m] } }
+        }, onClose: { _ in }, completion: { result in outcome.update { _ in result } })
+        waitUntil("connector finished", timeout: 25) { outcome.value != nil }
+        return (connector, outcome.value!, messages)
+    }
+
+    func testTheConnectorLinksDirectlyThenReconnectsWithoutTheCode() throws {
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        defer { server.stop(); tab.close() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        var address = MacAddress(invite: invite)
+        address.direct = ["127.0.0.1:\(port.rawValue)"]
+        let phone = DeviceIdentity()
+
+        let (first, result, messages) = connect(address, identity: phone, linking: invite)
+        XCTAssertEqual(try result.get().route, .local)
+        waitUntil("hello") { messages.value.contains { if case .hello = $0 { return true }; return false } }
+        XCTAssertEqual(server.store.phones.map(\.name), ["Connector phone"])
+        first.cancel()
+
+        let (second, again, _) = connect(address, identity: phone, linking: nil)
+        XCTAssertEqual(try again.get().route, .local, "a linked phone needs no code")
+        second.cancel()
+        withExtendedLifetime(host) {}
+    }
+
+    func testTheConnectorGivesUpWhenNothingAnswers() {
+        let address = MacAddress(macId: "nobody", macKey: DeviceIdentity().publicKey,
+                                 direct: ["127.0.0.1:1"], relay: nil, relayKey: nil)
+        let (connector, result, _) = connect(address, identity: DeviceIdentity(), linking: nil)
+        if case .success = result { XCTFail("nothing should answer") }
+        connector.cancel()
+    }
+
+    func testTheConnectorPrefersTheLocalNetworkAndFallsBackToTheRelay() throws {
+        guard let value = ProcessInfo.processInfo.environment["RELAY_URL"], let relay = URL(string: value) else {
+            throw XCTSkip("Set RELAY_URL to run the relay tests")
+        }
+        let tab = makeTab("sleep 5")
+        let host = FakeHost(tab: tab)
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay)
+        let relayUp = Locked(false)
+        let port = Locked<NWEndpoint.Port?>(nil)
+        server.onRelayState = { up in relayUp.update { _ in up } }
+        server.start(port: .any, advertise: false, macName: "Test Mac") { p in port.update { _ in p } }
+        defer { server.stop(); tab.close() }
+        waitUntil("mac on the relay") { relayUp.value && port.value != nil }
+        let phone = DeviceIdentity()
+
+        // Nearby: the direct address wins even though the relay works too.
+        let invite = server.makeInvite(macName: "Test Mac")
+        var address = MacAddress(invite: invite)
+        address.direct = ["127.0.0.1:\(port.value!.rawValue)"]
+        let (nearby, local, _) = connect(address, identity: phone, linking: invite)
+        XCTAssertEqual(try local.get().route, .local)
+        nearby.cancel()
+
+        // Away: the address in the code no longer answers.
+        address.direct = ["127.0.0.1:1"]
+        let (away, relayed, messages) = connect(address, identity: phone, linking: nil)
+        XCTAssertEqual(try relayed.get().route, .relay)
+        waitUntil("hello through the relay") { messages.value.contains { if case .hello = $0 { return true }; return false } }
+        away.cancel()
+
+        // Away and the address hangs: the relay starts after the delay.
+        address.direct = ["10.255.255.1:52741"]
+        let (hanging, slow, _) = connect(address, identity: phone, linking: nil, relayDelay: 0.5)
+        XCTAssertEqual(try slow.get().route, .relay)
+        hanging.cancel()
+        withExtendedLifetime(host) {}
+    }
 }

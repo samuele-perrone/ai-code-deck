@@ -157,6 +157,40 @@ What it stores, in `~/Library/Application Support/AICodeDeck/`:
 
 Renames and statuses live only in `state.json`; transcripts are never modified.
 
+## The iPhone app
+
+`iOS/` holds the iPhone app (SwiftUI, iOS 17+). It shares `RemoteKit` with the
+Mac and uses SwiftTerm for the terminals. Link it by scanning the QR code in
+Settings → Remote Access on each Mac (or open the `aicodedeck://link` address
+on the phone). It lists every linked Mac with its open tabs and sessions, and
+keeps the terminals you open in its own tab strip (drag a tab to reorder).
+Terminals keep the Mac's columns and rows; the text is sized to fit the
+phone's width, and pinching zooms in.
+
+Each Mac is reached on the local network first (its Bonjour service, then the
+addresses from the code); if nothing answers within a second, the relay is
+tried too, and the first encrypted handshake to finish wins
+(`Sources/RemoteKit/Connector.swift`). Connections close when the app goes to
+the background and reopen when it comes back.
+
+```sh
+cd iOS && xcodegen generate          # the .xcodeproj is not checked in
+xcodebuild -project AICodeDeckPhone.xcodeproj -scheme AICodeDeckPhone \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -skipPackagePluginValidation build
+```
+
+To try it without a real Mac session, the test suite can serve a demo Mac with
+made-up sessions and tabs, and write its link code to a file:
+
+```sh
+PHONE_DEMO=600 PHONE_DEMO_INVITE=/tmp/invite.txt swift test --filter PhoneDemo
+```
+
+Debug builds also read `AICODEDECK_LINK`, `AICODEDECK_SHOW`, `AICODEDECK_OPEN`
+and `AICODEDECK_TYPE` from the environment (pass them to the simulator as
+`SIMCTL_CHILD_…`) to link, open a tab or session and type without tapping.
+
 ## The relay
 
 `relay/` is a Cloudflare Worker with one Durable Object room per Mac. The Mac keeps

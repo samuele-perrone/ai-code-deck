@@ -1,0 +1,67 @@
+# The iPhone app. Generate the Xcode project with `xcodegen` in this folder
+# (the .xcodeproj is not checked in).
+name: AICodeDeckPhone
+options:
+  bundleIdPrefix: local.aicodedeck
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  # The repository's own package, for RemoteKit.
+  AICodeDeck:
+    path: ..
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm.git
+    from: 1.2.0
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 7RYYQ8M5X5
+    CODE_SIGN_STYLE: Automatic
+targets:
+  AICodeDeckPhone:
+    type: application
+    platform: iOS
+    sources:
+      - AICodeDeck
+    dependencies:
+      - package: AICodeDeck
+        product: RemoteKit
+      - package: SwiftTerm
+        product: SwiftTerm
+    settings:
+      base:
+        PRODUCT_NAME: AI Code Deck
+        PRODUCT_BUNDLE_IDENTIFIER: local.aicodedeck.phone
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: AI Code Deck
+    info:
+      path: AICodeDeck/Info.plist
+      properties:
+        CFBundleDisplayName: AI Code Deck
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: The camera scans the QR code shown in AI Code Deck on your Mac, to link this iPhone to it.
+        NSLocalNetworkUsageDescription: AI Code Deck connects straight to your Macs when they are on the same network, which is faster than going through the relay.
+        NSBonjourServices:
+          - _aicodedeck._tcp
+        CFBundleURLTypes:
+          - CFBundleURLName: local.aicodedeck.link
+            CFBundleURLSchemes:
+              - aicodedeck
