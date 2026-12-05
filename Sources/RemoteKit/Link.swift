@@ -38,19 +38,29 @@ public struct LinkInvite: Codable, Equatable, Sendable {
     public var secret: Data
     /// Where to try a direct connection first ("host:port"), best first.
     public var direct: [String]
+    /// The relay to use when no direct connection works, and the key it
+    /// expects from this Mac's phones. Absent when the Mac has no relay.
+    public var relay: String?
+    public var relayKey: String?
 
-    public init(macId: String, macName: String, macKey: Data, secret: Data, direct: [String]) {
+    public init(macId: String, macName: String, macKey: Data, secret: Data, direct: [String],
+                relay: String? = nil, relayKey: String? = nil) {
         self.macId = macId
         self.macName = macName
         self.macKey = macKey
         self.secret = secret
         self.direct = direct
+        self.relay = relay
+        self.relayKey = relayKey
     }
 
     /// A fresh invite with a new random secret.
-    public static func make(macId: String, macName: String, identity: DeviceIdentity, direct: [String]) -> LinkInvite {
+    public static func make(macId: String, macName: String, identity: DeviceIdentity, direct: [String],
+                            relay: URL? = nil) -> LinkInvite {
         LinkInvite(macId: macId, macName: macName, macKey: identity.publicKey,
-                   secret: Data(SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) }), direct: direct)
+                   secret: Data(SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) }), direct: direct,
+                   relay: relay?.absoluteString,
+                   relayKey: relay == nil ? nil : RelayCredentials(identity: identity).phoneKey)
     }
 
     /// The text put in the QR code.

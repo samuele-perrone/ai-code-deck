@@ -27,6 +27,18 @@ final class RemoteController: ObservableObject {
     @Published private(set) var invite: LinkInvite?
     @Published private(set) var inviteExpires: Date?
     @Published private(set) var listening = false
+    /// Connected to the relay, so phones can reach this Mac from anywhere.
+    @Published private(set) var relayConnected = false
+
+    /// The relay this Mac uses. The `remoteRelayURL` default overrides it,
+    /// for a self-hosted relay or a local one during development.
+    static var relayURL: URL? {
+        if let custom = UserDefaults.standard.string(forKey: "remoteRelayURL") {
+            return custom.isEmpty ? nil : URL(string: custom)
+        }
+        return defaultRelay
+    }
+    static let defaultRelay: URL? = nil
 
     private weak var model: AppModel?
     private var server: RemoteServer?
@@ -46,8 +58,9 @@ final class RemoteController: ObservableObject {
         // Access is used.
         let store = self.store ?? RemoteStore()
         self.store = store
-        let server = RemoteServer(store: store, host: model)
+        let server = RemoteServer(store: store, host: model, relay: Self.relayURL)
         server.onChange = { [weak self] in self?.refresh() }
+        server.onRelayState = { [weak self] up in self?.relayConnected = up }
         server.start(macName: model.remoteMacName) { [weak self] port in
             Task { @MainActor in self?.listening = port != nil }
         }
@@ -73,6 +86,7 @@ final class RemoteController: ObservableObject {
         invite = nil
         inviteExpires = nil
         listening = false
+        relayConnected = false
         refresh()
         updateSleepAssertion()
     }

@@ -16,6 +16,10 @@ struct RemoteSettingsView: View {
                         Text(statusText)
                             .foregroundStyle(remote.connected.isEmpty ? Color.secondary : Color.green)
                     }
+                    LabeledContent("Reachable") {
+                        Text(reachText)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -80,6 +84,11 @@ struct RemoteSettingsView: View {
         .formStyle(.grouped)
         .frame(width: 560)
         .frame(minHeight: 420)
+    }
+
+    private var reachText: String {
+        if RemoteController.relayURL == nil { return "On this Mac's network only" }
+        return remote.relayConnected ? "From anywhere, through the relay" : "On this Mac's network (connecting to the relay…)"
     }
 
     private var statusText: String {

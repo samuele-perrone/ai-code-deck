@@ -197,4 +197,42 @@ final class RemoteServerTests: XCTestCase {
         waitUntil("reconnected") { later.lock.withLock { later.ready } }
         withExtendedLifetime(host) {}
     }
+
+    /// The whole path through a running relay: RELAY_URL=http://127.0.0.1:8787
+    func testAPhoneReachesATabThroughTheRelay() throws {
+        guard let value = ProcessInfo.processInfo.environment["RELAY_URL"], let relay = URL(string: value) else {
+            throw XCTSkip("Set RELAY_URL to run the relay tests")
+        }
+        let tab = makeTab("printf via-relay; read line; printf \"relay-%s\" \"$line\"; sleep 5")
+        let host = FakeHost(tab: tab)
+        let server = RemoteServer(store: RemoteStore(directory: directory, keychain: false), host: host, relay: relay)
+        let relayUp = Locked(false)
+        server.onRelayState = { up in relayUp.update { _ in up } }
+        server.start(port: .any, advertise: false, macName: "Test Mac")
+        defer { server.stop(); tab.close() }
+        waitUntil("mac on the relay") { relayUp.value }
+
+        let invite = server.makeInvite(macName: "Test Mac")
+        XCTAssertEqual(invite.relay, relay.absoluteString)
+        let relayKey = try XCTUnwrap(invite.relayKey)
+
+        let received = Locked(Data())
+        let ready = Locked(false)
+        let phone = DeviceIdentity()
+        let transport = WebSocketTransport(url: RelayCredentials.phoneURL(relay: relay, macId: invite.macId), token: relayKey)
+        let channel = SecureChannel(transport: transport, role: .client(
+            identity: phone, name: "Relay phone", macId: invite.macId, macKey: invite.macKey, linking: invite))
+        channel.start(onReady: { _ in ready.update { _ in true } }, onPayload: { data in
+            if case .output(_, let bytes) = RemotePayload(data) { received.update { $0 + bytes } }
+        }, onClose: { _ in })
+        waitUntil("linked through the relay") { ready.value }
+        XCTAssertEqual(server.store.phones.map(\.name), ["Relay phone"])
+
+        channel.send(RemotePayload.message(.attach(tab: tab.id)).encoded())
+        waitUntil("output through the relay") { String(decoding: received.value, as: UTF8.self).contains("via-relay") }
+        channel.send(RemotePayload.input(tab: tab.id, bytes: Data("hi\r".utf8)).encoded())
+        waitUntil("input through the relay") { String(decoding: received.value, as: UTF8.self).contains("relay-hi") }
+        channel.close()
+        withExtendedLifetime(host) {}
+    }
 }

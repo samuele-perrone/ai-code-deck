@@ -28,9 +28,12 @@ final class RemoteServer: @unchecked Sendable {
     static let inviteLifetime: TimeInterval = 600
 
     let store: RemoteStore
+    /// The relay phones use when not on this Mac's network; nil for local only.
+    let relay: URL?
     private weak var host: (any RemoteHost)?
     private let queue = DispatchQueue(label: "AICodeDeck.remote")
     private var listener: NWListener?
+    private var hub: RelayHub?
     private var connections: [UUID: PhoneConnection] = [:]
     private var invites: [(secret: Data, expires: Date)] = []
     private let lock = NSLock()
@@ -38,9 +41,13 @@ final class RemoteServer: @unchecked Sendable {
     /// Called on the main thread when phones connect, disconnect or link.
     var onChange: (@MainActor () -> Void)?
 
-    init(store: RemoteStore, host: any RemoteHost) {
+    /// Called on the main thread when the relay connection comes up or drops.
+    var onRelayState: (@MainActor (Bool) -> Void)?
+
+    init(store: RemoteStore, host: any RemoteHost, relay: URL? = nil) {
         self.store = store
         self.host = host
+        self.relay = relay
     }
 
     // MARK: Listening
@@ -76,16 +83,32 @@ final class RemoteServer: @unchecked Sendable {
         }
         lock.withLock { self.listener = listener }
         listener.start(queue: queue)
+        startRelay()
+    }
+
+    private func startRelay() {
+        guard let relay else { return }
+        let hub = RelayHub(
+            relay: relay, macId: store.macId, credentials: RelayCredentials(identity: store.identity),
+            onConnection: { [weak self] transport in self?.accept(transport: transport) },
+            onState: { [weak self] up in
+                guard let handler = self?.onRelayState else { return }
+                DispatchQueue.main.async { handler(up) }
+            })
+        lock.withLock { self.hub = hub }
+        hub.start()
     }
 
     func stop() {
-        let (listener, open): (NWListener?, [PhoneConnection]) = lock.withLock {
-            let result = (self.listener, Array(connections.values))
+        let (listener, hub, open): (NWListener?, RelayHub?, [PhoneConnection]) = lock.withLock {
+            let result = (self.listener, self.hub, Array(connections.values))
             self.listener = nil
+            self.hub = nil
             connections = [:]
             return result
         }
         listener?.cancel()
+        hub?.stop()
         open.forEach { $0.close() }
         port = nil
     }
@@ -95,7 +118,7 @@ final class RemoteServer: @unchecked Sendable {
     /// A new QR code's contents. It links one phone and expires after ten minutes.
     func makeInvite(macName: String) -> LinkInvite {
         let direct = Self.localAddresses().map { "\($0):\(port?.rawValue ?? Self.preferredPort.rawValue)" }
-        let invite = LinkInvite.make(macId: store.macId, macName: macName, identity: store.identity, direct: direct)
+        let invite = LinkInvite.make(macId: store.macId, macName: macName, identity: store.identity, direct: direct, relay: relay)
         lock.withLock {
             invites.removeAll { $0.expires < Date() }
             invites.append((invite.secret, Date().addingTimeInterval(Self.inviteLifetime)))
