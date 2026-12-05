@@ -144,6 +144,7 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
     /// The columns and rows that fit this screen at `textSize`.
     var onWantSize: ((PhoneTabRef, Int, Int) -> Void)?
     private var pinchStart: CGFloat = 1
+    private var pinching = false
 
     var terminal: PhoneTerminal? {
         didSet {
@@ -184,10 +185,12 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
                 let cols = max(Int(available.width / cell.width), 20)
                 let rows = max(Int(available.height / cell.height), 8)
                 onWantSize?(terminal.ref, cols, rows)
-                // The text takes the chosen size at once, even before the Mac
-                // has resized the terminal (an older Mac never does: then it
-                // scrolls sideways), so a pinch shows straight away.
-                terminal.fit(width: cell.width * CGFloat(max(terminal.cols, 1)) + 0.5)
+                // While pinching, the text takes the new size at once, before
+                // the Mac has resized the terminal. Otherwise it never goes
+                // past the screen's width: until the Mac answers (or if it is
+                // too old to), the Mac's columns are fitted in, smaller.
+                let chosen = cell.width * CGFloat(max(terminal.cols, 1)) + 0.5
+                terminal.fit(width: pinching ? chosen : min(chosen, available.width))
             } else {
                 terminal.fit(width: available.width * zoom)
             }
@@ -200,6 +203,7 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
     @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
         switch pinch.state {
         case .began:
+            pinching = true
             pinchStart = fitMode ? textSize : zoom
         case .changed:
             if fitMode {
@@ -208,6 +212,8 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
                 zoom = min(max(pinchStart * pinch.scale, 1), 4)
             }
         case .ended, .cancelled:
+            pinching = false
+            setNeedsLayout()
             if fitMode { onTextSize?(textSize) } else { onZoom?(zoom) }
         default:
             break
