@@ -301,6 +301,12 @@ final class PhoneModel: ObservableObject {
             mac.send(.upload(id: id, bytes: data.subdata(in: start..<min(start + RemotePayload.uploadPiece, data.count))))
         }
         mac.send(.uploadEnd(id: id))
+        // A Mac running an older AI Code Deck ignores files without a word.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard let self, self.uploading.remove(id) != nil else { return }
+            self.banner = "\(mac.mac.name) didn't take the file. Quit and reopen AI Code Deck on the Mac to update it, then try again."
+        }
     }
 
     // MARK: Sizing the Mac's terminal for the phone
