@@ -48,6 +48,13 @@ Formerly named ClaudeDeck.
 - **Drag and drop.** Dropping files or images on a tab types their paths into the
   prompt. Images without a file behind them are saved to
   `~/Library/Caches/AICodeDeck/drops` first.
+- **Reorder tabs** by dragging them in the tab bar; the order is kept across restarts.
+- **Remote Access** (Settings → Remote Access, off by default, in progress): lets a
+  linked iPhone see this Mac's sessions, watch its tabs live and type into them.
+  Phones link once by scanning a QR code; every connection is end-to-end encrypted
+  (CryptoKit) and only linked phones get past the handshake. The Mac side works on
+  the local network today; the relay for use away from home and the iPhone app are
+  the next phases.
 - **Permissions page** (⌘,) showing which macOS privacy permissions the app holds.
 
 | Shortcut | Action |
@@ -120,6 +127,13 @@ confine the agents the app runs.
 | `Claude/ClaudeLinkScanner.swift` | Incremental listing of the claude.ai links each session refers to |
 | `Permissions.swift` | Settings page for macOS privacy permissions |
 | `Models.swift` | Plain data types and file locations |
+| `TerminalOutput.swift` | A tab's recent output and live listeners, for remote viewers |
+| `Remote/RemoteServer.swift` | Listens for linked phones, links them, serves each connection |
+| `Remote/RemoteController.swift` | The Remote Access switch, QR linking, keep-awake |
+| `Remote/RemoteStore.swift` | This Mac's remote key (Keychain) and linked phones |
+| `Remote/AppModel+Remote.swift` | What a phone sees of the app and may ask it to do |
+| `Remote/RemoteSettingsView.swift` | Settings → Remote Access |
+| `../RemoteKit/` | Library shared with the iPhone app: link invite, encrypted channel, messages |
 
 What it reads from Claude Code (all local, nothing is sent anywhere):
 
@@ -136,6 +150,9 @@ What it stores, in `~/Library/Application Support/AICodeDeck/`:
 - `state.json` — open tabs, session statuses, custom names (copied over once from
   the old `ClaudeDeck` folder if present)
 - `scan-cache.json`, `usage-cache.json` — caches, safe to delete
+- `remote.json` — this Mac's remote id and the public keys and names of linked
+  phones (only once Remote Access has been switched on). The Mac's private key is
+  in the login Keychain as "AI Code Deck remote access key".
 
 Renames and statuses live only in `state.json`; transcripts are never modified.
 

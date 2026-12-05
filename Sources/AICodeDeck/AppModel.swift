@@ -26,6 +26,9 @@ final class AppModel: ObservableObject {
     @Published var pendingLiveOpen: SessionInfo?
     @Published var notice: String?
 
+    /// Remote Access for linked iPhones. Created at launch; does nothing until switched on.
+    private(set) lazy var remote = RemoteController(model: self)
+
     // Both caches are kept per provider id.
     private var scanCache: [String: [String: SessionScanner.CacheEntry]] = [:]
     private var scanning = false
@@ -54,6 +57,7 @@ final class AppModel: ObservableObject {
         refreshSessions()
         refreshUsage()
         pollLive()
+        _ = remote
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.onTick() }
         }

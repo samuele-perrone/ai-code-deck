@@ -42,6 +42,8 @@ struct AICodeDeckApp: App {
 
         Settings {
             TabView {
+                RemoteSettingsView(remote: model.remote)
+                    .tabItem { Label("Remote Access", systemImage: "iphone.radiowaves.left.and.right") }
                 PermissionsView()
                     .tabItem { Label("Permissions", systemImage: "lock.shield") }
             }
