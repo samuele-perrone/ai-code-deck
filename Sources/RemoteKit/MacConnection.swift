@@ -1,45 +1,46 @@
+import Combine
 import Foundation
-import RemoteKit
 
-enum UploadResult {
+public enum UploadResult {
     case success(String)
     case failure(String)
 }
 
 /// What a Mac sends that concerns a terminal rather than the lists.
-enum TerminalEvent {
+public enum TerminalEvent {
     case attached(cols: Int, rows: Int)
     case resized(cols: Int, rows: Int)
     case detached
     case output(Data)
 }
 
-/// One linked Mac: keeps a connection to it while the app is in front,
-/// reconnecting when it drops, and holds the Mac's sessions and tabs.
+/// One linked Mac, seen from an iPhone, an iPad or another Mac: keeps a
+/// connection to it while wanted, reconnecting when it drops, and holds the
+/// Mac's sessions and tabs.
 @MainActor
-final class MacConnection: ObservableObject, Identifiable {
-    enum State: Equatable {
+public final class MacConnection: ObservableObject, Identifiable {
+    public enum State: Equatable {
         case offline(String?)
         case connecting
         case connected(RemoteRoute)
     }
 
-    @Published var mac: LinkedMac
-    @Published private(set) var state: State = .offline(nil)
-    @Published private(set) var sessions: [RemoteSession] = []
-    @Published private(set) var tabs: [RemoteTab] = []
+    @Published public var mac: LinkedMac
+    @Published public private(set) var state: State = .offline(nil)
+    @Published public private(set) var sessions: [RemoteSession] = []
+    @Published public private(set) var tabs: [RemoteTab] = []
     /// Set once the lists have arrived on the current connection.
-    @Published private(set) var synced = false
+    @Published public private(set) var synced = false
 
     /// The Mac's id, which never changes.
-    nonisolated let id: String
+    public nonisolated let id: String
 
     /// Called on connecting, so the phone can re-attach its terminals.
-    var onConnected: (() -> Void)?
-    var onTerminal: ((UUID, TerminalEvent) -> Void)?
-    var onNotice: ((String) -> Void)?
+    public var onConnected: (() -> Void)?
+    public var onTerminal: ((UUID, TerminalEvent) -> Void)?
+    public var onNotice: ((String) -> Void)?
     /// A file sent to the Mac was attached (its name) or refused (why).
-    var onUpload: ((UUID, UploadResult) -> Void)?
+    public var onUpload: ((UUID, UploadResult) -> Void)?
     /// Called once when linking succeeds or fails.
     private var linkResult: ((Result<Void, Error>) -> Void)?
 
@@ -54,7 +55,7 @@ final class MacConnection: ObservableObject, Identifiable {
     private var lastHeard = Date()
     private var generation = 0
 
-    init(mac: LinkedMac, identity: DeviceIdentity, phoneName: @escaping () -> String) {
+    public init(mac: LinkedMac, identity: DeviceIdentity, phoneName: @escaping () -> String) {
         self.mac = mac
         self.id = mac.id
         self.identity = identity
@@ -63,7 +64,7 @@ final class MacConnection: ObservableObject, Identifiable {
 
     /// Folders this Mac's sessions ran in, most recent first: where a new
     /// session is most likely wanted.
-    var recentFolders: [String] {
+    public var recentFolders: [String] {
         var seen = Set<String>()
         return sessions.sorted { $0.modified > $1.modified }
             .map(\.folder)
@@ -72,23 +73,23 @@ final class MacConnection: ObservableObject, Identifiable {
             .map { $0 }
     }
 
-    var isConnected: Bool { if case .connected = state { return true } else { return false } }
+    public var isConnected: Bool { if case .connected = state { return true } else { return false } }
 
     /// Links with a freshly scanned invite, then stays connected.
-    func link(_ invite: LinkInvite, result: @escaping (Result<Void, Error>) -> Void) {
+    public func link(_ invite: LinkInvite, result: @escaping (Result<Void, Error>) -> Void) {
         linkResult = result
         wanted = true
         connect(linking: invite)
     }
 
-    func start() {
+    public func start() {
         guard !wanted else { return }
         wanted = true
         retryDelay = 1
         connect(linking: nil)
     }
 
-    func stop() {
+    public func stop() {
         wanted = false
         retryTask?.cancel()
         teardown()
@@ -96,16 +97,16 @@ final class MacConnection: ObservableObject, Identifiable {
     }
 
     /// Reconnects now instead of waiting out the back-off.
-    func retryNow() {
+    public func retryNow() {
         guard wanted, !isConnected, state != .connecting else { return }
         retryTask?.cancel()
         retryDelay = 1
         connect(linking: nil)
     }
 
-    func send(_ message: RemoteMessage) { send(.message(message)) }
+    public func send(_ message: RemoteMessage) { send(.message(message)) }
 
-    func send(_ payload: RemotePayload) {
+    public func send(_ payload: RemotePayload) {
         channel?.send(payload.encoded())
     }
 
@@ -204,12 +205,12 @@ final class MacConnection: ObservableObject, Identifiable {
 
     private static func describe(_ error: Error) -> String {
         if let error = error as? SecureChannel.ChannelError, error == .refused {
-            return "The Mac refused this iPhone. Link it again from the Mac's Settings."
+            return "The Mac refused this device. Link it again from the Mac's Settings."
         }
         return "Can't reach the Mac. Is it awake, with Remote Access on?"
     }
 
-    static func describeLinkFailure(_ error: Error) -> String {
+    public static func describeLinkFailure(_ error: Error) -> String {
         if let error = error as? SecureChannel.ChannelError, error == .refused {
             return "The Mac refused the code. Codes work once and for 10 minutes: show a new one and scan again."
         }

@@ -28,6 +28,10 @@ final class AppModel: ObservableObject {
 
     /// Remote Access for linked iPhones. Created at launch; does nothing until switched on.
     private(set) lazy var remote = RemoteController(model: self)
+    /// Other Macs this one connects to (the Remote Macs window).
+    private(set) lazy var remoteMacs = RemoteMacsModel(
+        name: { [weak self] in self?.remoteMacName ?? "Mac" },
+        ownMacId: { [weak self] in self?.remote.ownMacId })
 
     // Both caches are kept per provider id.
     private var scanCache: [String: [String: SessionScanner.CacheEntry]] = [:]

@@ -4,6 +4,10 @@ import SwiftTerm
 /// The terminal view, plus drag and drop: dropping files or images types
 /// their paths into the terminal, which is how coding agents pick up images.
 final class DropTerminalView: TerminalView {
+    /// Set for a terminal on another Mac: dropped files go there instead of
+    /// having their paths typed (those paths would mean nothing there).
+    var onDropFiles: (([URL]) -> Void)?
+
     private static let dropsDir: URL = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AICodeDeck/drops")
@@ -82,6 +86,11 @@ final class DropTerminalView: TerminalView {
     }
 
     private func insert(paths: [String]) {
+        if let onDropFiles {
+            onDropFiles(paths.map { URL(fileURLWithPath: $0) })
+            window?.makeFirstResponder(self)
+            return
+        }
         let text = paths.map(Self.shellEscape).joined(separator: " ") + " "
         pasteText(text)
         window?.makeFirstResponder(self)

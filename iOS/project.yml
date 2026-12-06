@@ -57,7 +57,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSCameraUsageDescription: The camera scans the QR code shown in AI Code Deck on your Mac, to link this iPhone to it.
+        NSCameraUsageDescription: The camera scans the QR code shown in AI Code Deck on your Mac, to link this device to it.
         NSLocalNetworkUsageDescription: AI Code Deck connects straight to your Macs when they are on the same network, which is faster than going through the relay.
         NSBonjourServices:
           - _aicodedeck._tcp

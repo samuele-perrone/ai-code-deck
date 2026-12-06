@@ -99,11 +99,22 @@ final class RemoteController: ObservableObject {
         inviteExpires = Date().addingTimeInterval(RemoteServer.inviteLifetime)
     }
 
+    /// Puts the invite on the clipboard, for linking another Mac. With
+    /// Universal Clipboard it reaches the other Mac by itself.
+    func copyInviteLink() {
+        guard let invite else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(invite.url, forType: .string)
+    }
+
     func endLinking() {
         server?.cancelInvites()
         invite = nil
         inviteExpires = nil
     }
+
+    /// This Mac's id, once Remote Access has been used.
+    var ownMacId: String? { store?.macId }
 
     func remove(_ phone: LinkedPhone) {
         if let server { server.unlink(phone.id) } else { store?.unlink(phone.id) }

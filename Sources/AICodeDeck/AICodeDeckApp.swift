@@ -24,6 +24,8 @@ struct AICodeDeckApp: App {
                     }
                 }
                 .disabled(model.recentFolders.isEmpty)
+                Divider()
+                OpenRemoteMacsButton()
             }
             CommandMenu("Session") {
                 Button("Rename…") {
@@ -45,6 +47,13 @@ struct AICodeDeckApp: App {
                     .keyboardShortcut("[", modifiers: [.command, .shift])
             }
         }
+
+        Window("Remote Macs", id: "remote-macs") {
+            RemoteMacsView()
+                .environmentObject(model.remoteMacs)
+                .frame(minWidth: 800, minHeight: 450)
+        }
+        .defaultSize(width: 1300, height: 850)
 
         Settings {
             TabView {
@@ -71,6 +80,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let model = self?.model,
                   event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
                   let key = event.charactersIgnoringModifiers else { return event }
+            if event.window?.title == "Remote Macs" {
+                // The same keys for the tabs open from other Macs.
+                let remote = model.remoteMacs
+                if key == "w", remote.selected != nil {
+                    remote.closeSelected()
+                    return nil
+                }
+                if let digit = Int(key), (1...9).contains(digit), digit <= remote.tabs.count {
+                    remote.selected = remote.tabs[digit - 1]
+                    return nil
+                }
+                return event
+            }
             if key == "w", !model.tabs.isEmpty {
                 model.closeSelectedTab()
                 return nil
@@ -88,5 +110,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         model?.save()
         model?.tabs.forEach { $0.close() }
+    }
+}
+
+/// File → Remote Macs: the window for working in other Macs' sessions.
+struct OpenRemoteMacsButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Remote Macs") { openWindow(id: "remote-macs") }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
     }
 }

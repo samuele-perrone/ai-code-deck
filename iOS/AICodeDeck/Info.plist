@@ -36,7 +36,7 @@
 		<string>_aicodedeck._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>The camera scans the QR code shown in AI Code Deck on your Mac, to link this iPhone to it.</string>
+	<string>The camera scans the QR code shown in AI Code Deck on your Mac, to link this device to it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>AI Code Deck connects straight to your Macs when they are on the same network, which is faster than going through the relay.</string>
 	<key>UIApplicationSceneManifest</key>

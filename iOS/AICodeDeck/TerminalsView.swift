@@ -55,7 +55,7 @@ struct TerminalsView: View {
 /// Says why a terminal is not live: the Mac is away, or the tab is loading.
 private struct TerminalStatus: View {
     @EnvironmentObject private var model: PhoneModel
-    let ref: PhoneTabRef
+    let ref: RemoteTabRef
 
     var body: some View {
         if let mac = model.mac(ref.mac) {
@@ -109,7 +109,7 @@ private struct TabStrip: View {
                                 Text(model.title(ref)).padding(6).background(.regularMaterial, in: Capsule())
                             }
                             .dropDestination(for: String.self) { items, _ in
-                                guard let moved = items.first.flatMap(PhoneTabRef.init(dragText:)) else { return false }
+                                guard let moved = items.first.flatMap(RemoteTabRef.init(dragText:)) else { return false }
                                 withAnimation { model.move(moved, to: ref) }
                                 return true
                             }
@@ -128,7 +128,7 @@ private struct TabStrip: View {
 
 private struct TabChip: View {
     @EnvironmentObject private var model: PhoneModel
-    let ref: PhoneTabRef
+    let ref: RemoteTabRef
 
     var body: some View {
         let selected = model.selected == ref
@@ -157,7 +157,7 @@ private struct TabChip: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close on this iPhone")
+            .accessibilityLabel("Close here")
         }
         .padding(.leading, 10)
         .padding(.trailing, 4)
@@ -165,17 +165,5 @@ private struct TabChip: View {
         .background(selected ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12), in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { model.selected = ref }
-    }
-}
-
-extension PhoneTabRef {
-    /// What a dragged tab carries.
-    var dragText: String { "aicodedeck-tab:\(mac)|\(tab.uuidString)" }
-
-    init?(dragText: String) {
-        guard dragText.hasPrefix("aicodedeck-tab:") else { return nil }
-        let parts = dragText.dropFirst("aicodedeck-tab:".count).split(separator: "|")
-        guard parts.count == 2, let tab = UUID(uuidString: String(parts[1])) else { return nil }
-        self.init(mac: String(parts[0]), tab: tab)
     }
 }

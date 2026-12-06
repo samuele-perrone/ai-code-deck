@@ -26,32 +26,26 @@ struct PhoneApp: App {
 
 struct ContentView: View {
     @EnvironmentObject private var model: PhoneModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showTerminals = false
     @State private var showLink = false
     @State private var showSettings = false
 
     var body: some View {
-        NavigationStack {
-            MacListView(showTerminals: $showTerminals, showLink: $showLink)
-                .navigationTitle("AI Code Deck")
-                .navigationDestination(isPresented: $showTerminals) { TerminalsView() }
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                            .accessibilityLabel("Settings")
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button { showLink = true } label: { Image(systemName: "qrcode.viewfinder") }
-                            .accessibilityLabel("Link a Mac")
-                        if !model.tabs.isEmpty {
-                            Button { showTerminals = true } label: {
-                                Label("\(model.tabs.count)", systemImage: "terminal")
-                                    .labelStyle(.titleAndIcon)
-                            }
-                            .accessibilityLabel("Open terminals")
-                        }
-                    }
+        Group {
+            if sizeClass == .regular {
+                // iPad (and big iPhones in landscape): the list beside the terminal.
+                NavigationSplitView {
+                    list
+                } detail: {
+                    NavigationStack { TerminalsView() }
                 }
+            } else {
+                NavigationStack {
+                    list
+                        .navigationDestination(isPresented: $showTerminals) { TerminalsView() }
+                }
+            }
         }
         .sheet(isPresented: $showLink) { LinkView() }
         .sheet(isPresented: $showSettings) { SettingsView() }
@@ -63,6 +57,28 @@ struct ContentView: View {
             // The link sheet closes itself once a link succeeds.
             if wasLinking, !linking, model.linkError == nil { showLink = false }
         }
+    }
+
+    private var list: some View {
+        MacListView(showTerminals: $showTerminals, showLink: $showLink)
+            .navigationTitle("AI Code Deck")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showLink = true } label: { Image(systemName: "qrcode.viewfinder") }
+                        .accessibilityLabel("Link a Mac")
+                    if sizeClass != .regular, !model.tabs.isEmpty {
+                        Button { showTerminals = true } label: {
+                            Label("\(model.tabs.count)", systemImage: "terminal")
+                                .labelStyle(.titleAndIcon)
+                        }
+                        .accessibilityLabel("Open terminals")
+                    }
+                }
+            }
     }
 }
 

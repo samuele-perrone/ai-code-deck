@@ -67,7 +67,7 @@ private struct MacSection: View {
                         model.show(tab, on: mac)
                         showTerminals = true
                     } label: {
-                        TabRow(tab: tab, onPhone: model.tabs.contains(PhoneTabRef(mac: mac.id, tab: tab.id)))
+                        TabRow(tab: tab, onPhone: model.tabs.contains(RemoteTabRef(mac: mac.id, tab: tab.id)))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)

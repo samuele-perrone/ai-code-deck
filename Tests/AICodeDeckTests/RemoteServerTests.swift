@@ -345,6 +345,56 @@ final class RemoteServerTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
+    func testAnotherMacLinksOpensATabSizesItAndTypesIntoIt() throws {
+        let tab = makeTab("printf ready-for-input; read line; printf \"echo-%s\" \"$line\"; sleep 10")
+        let host = FakeHost(tab: tab)
+        let (server, port) = startServer(host: host)
+        _ = port
+        defer { server.stop(); tab.close() }
+        let invite = server.makeInvite(macName: "Test Mac")
+        let viewerDir = directory.appendingPathComponent("viewer")
+        try FileManager.default.createDirectory(at: viewerDir, withIntermediateDirectories: true)
+        let identity = DeviceIdentity()
+        let viewer = RemoteMacsModel(directory: viewerDir, name: { "Viewer Mac" }, identity: identity)
+        viewer.setActive(true)
+
+        // Its own link is refused.
+        let own = RemoteMacsModel(directory: viewerDir, name: { "x" }, ownMacId: { invite.macId }, identity: identity)
+        own.link(url: invite.url)
+        XCTAssertNotNil(own.linkError)
+
+        viewer.link(url: invite.url)
+        waitUntil("linked", timeout: 25) { viewer.macs.first?.isConnected == true }
+        waitUntil("lists") { viewer.macs.first?.tabs.count == 1 }
+        let mac = viewer.macs[0]
+        viewer.show(mac.tabs[0], on: mac)
+        let ref = try XCTUnwrap(viewer.selected)
+        let terminal = viewer.terminal(for: ref)
+        waitUntil("live and showing output") { terminal.live && terminal.received > 0 }
+
+        // The tab takes this window's size.
+        let size = terminal.size
+        waitUntil("sized for the window") { tab.output.terminalSize.cols == size.cols && tab.output.terminalSize.rows == size.rows }
+
+        terminal.onInput?(Array("hello\r".utf8))
+        let before = terminal.received
+        waitUntil("typed, and the answer shows here") {
+            let feed = tab.output.subscribe { _ in }
+            tab.output.unsubscribe(feed.id)
+            return String(decoding: feed.replay, as: UTF8.self).contains("echo-hello") && terminal.received > before
+        }
+
+        // It remembers the Mac and the open terminal.
+        let reloaded = RemoteMacsModel(directory: viewerDir, name: { "Viewer Mac" }, identity: identity)
+        XCTAssertEqual(reloaded.macs.map(\.id), [invite.macId])
+        XCTAssertEqual(reloaded.tabs, [ref])
+
+        // Closing the window gives the tab back its own size.
+        viewer.setActive(false)
+        waitUntil("given back") { !tab.phoneSized }
+        withExtendedLifetime(host) {}
+    }
+
     func testSavedNamesStayInTheFolderAndNeverClash() {
         let a = PhoneConnection.savedName("../../etc/passwd")
         XCTAssertFalse(a.contains("/"))

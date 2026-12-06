@@ -9,8 +9,8 @@ import UIKit
 final class PhoneModel: ObservableObject {
     @Published private(set) var macs: [MacConnection] = []
     /// The phone's open terminals, in the order the user arranged them.
-    @Published private(set) var tabs: [PhoneTabRef] = []
-    @Published var selected: PhoneTabRef?
+    @Published private(set) var tabs: [RemoteTabRef] = []
+    @Published var selected: RemoteTabRef?
     @Published var phoneName: String
     @Published var zoom: Double
     @Published private(set) var fitToPhone: Bool
@@ -20,7 +20,7 @@ final class PhoneModel: ObservableObject {
     @Published private(set) var linking = false
     @Published var linkError: String?
 
-    private(set) var terminals: [PhoneTabRef: PhoneTerminal] = [:]
+    private(set) var terminals: [RemoteTabRef: PhoneTerminal] = [:]
     private let store: PhoneStore
     private var active = false
     /// Sessions asked to open, by Mac, so the tab that arrives gets selected.
@@ -29,10 +29,10 @@ final class PhoneModel: ObservableObject {
     init(store: PhoneStore = PhoneStore()) {
         self.store = store
         let state = store.load()
-        phoneName = state.phoneName ?? "iPhone"
+        phoneName = state.phoneName ?? UIDevice.current.model
         zoom = state.zoom ?? 1
         fitToPhone = state.fitToPhone ?? true
-        textSize = state.textSize ?? 11
+        textSize = state.textSize ?? (UIDevice.current.userInterfaceIdiom == .pad ? 14 : 11)
         macs = state.macs.map(makeConnection)
         tabs = state.tabs.filter { ref in state.macs.contains { $0.id == ref.mac } }
         selected = state.selected.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.first
@@ -172,7 +172,7 @@ final class PhoneModel: ObservableObject {
 
     private func makeConnection(_ mac: LinkedMac) -> MacConnection {
         let connection = MacConnection(mac: mac, identity: store.identity) { [weak self] in
-            MainActor.assumeIsolated { self?.phoneName ?? "iPhone" }
+            MainActor.assumeIsolated { self?.phoneName ?? UIDevice.current.model }
         }
         connection.onConnected = { [weak self, weak connection] in
             guard let self, let connection else { return }
@@ -200,7 +200,7 @@ final class PhoneModel: ObservableObject {
 
     // MARK: Terminals
 
-    func terminal(for ref: PhoneTabRef) -> PhoneTerminal {
+    func terminal(for ref: RemoteTabRef) -> PhoneTerminal {
         if let existing = terminals[ref] { return existing }
         let terminal = PhoneTerminal(ref: ref)
         terminal.onInput = { [weak self] bytes in
@@ -213,18 +213,18 @@ final class PhoneModel: ObservableObject {
     var selectedTerminal: PhoneTerminal? { selected.map(terminal(for:)) }
 
     /// The Mac tab a phone tab shows, while the Mac is connected.
-    func remoteTab(_ ref: PhoneTabRef) -> RemoteTab? {
+    func remoteTab(_ ref: RemoteTabRef) -> RemoteTab? {
         mac(ref.mac)?.tabs.first { $0.id == ref.tab }
     }
 
-    func title(_ ref: PhoneTabRef) -> String {
+    func title(_ ref: RemoteTabRef) -> String {
         if let tab = remoteTab(ref) { return tab.title }
         return "Tab"
     }
 
     /// Shows a tab that is open on the Mac.
     func show(_ tab: RemoteTab, on mac: MacConnection) {
-        let ref = PhoneTabRef(mac: mac.id, tab: tab.id)
+        let ref = RemoteTabRef(mac: mac.id, tab: tab.id)
         if !tabs.contains(ref) {
             tabs.append(ref)
             _ = terminal(for: ref)
@@ -254,7 +254,7 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Closes a terminal on the phone. The tab stays open on the Mac.
-    func close(_ ref: PhoneTabRef) {
+    func close(_ ref: RemoteTabRef) {
         mac(ref.mac)?.send(.detach(tab: ref.tab))
         claimed[ref] = nil
         terminals[ref]?.view.removeFromSuperview()
@@ -267,7 +267,7 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Drag and drop in the tab strip: puts `ref` where `target` is.
-    func move(_ ref: PhoneTabRef, to target: PhoneTabRef) {
+    func move(_ ref: RemoteTabRef, to target: RemoteTabRef) {
         guard ref != target, let from = tabs.firstIndex(of: ref), let to = tabs.firstIndex(of: target) else { return }
         tabs.remove(at: from)
         tabs.insert(ref, at: to)
@@ -278,7 +278,7 @@ final class PhoneModel: ObservableObject {
     /// tab closes there, and so does the phone's.
     func delete(_ session: RemoteSession, on mac: MacConnection) {
         for tab in mac.tabs where tab.session == session.id {
-            let ref = PhoneTabRef(mac: mac.id, tab: tab.id)
+            let ref = RemoteTabRef(mac: mac.id, tab: tab.id)
             if tabs.contains(ref) { close(ref) }
         }
         mac.send(.delete(sessions: [session.id]))
@@ -340,13 +340,13 @@ final class PhoneModel: ObservableObject {
     // MARK: Sizing the Mac's terminal for the phone
 
     /// The sizes this phone asked the Macs for, by tab.
-    private var claimed: [PhoneTabRef: (cols: Int, rows: Int)] = [:]
+    private var claimed: [RemoteTabRef: (cols: Int, rows: Int)] = [:]
     private var pendingSize: Task<Void, Never>?
 
     /// The screen fits `cols` × `rows` for this tab. Only the selected tab is
     /// sized for the phone; the request waits for the size to settle, as it
     /// changes while pinching or as the keyboard slides in.
-    func wantSize(_ ref: PhoneTabRef, cols: Int, rows: Int) {
+    func wantSize(_ ref: RemoteTabRef, cols: Int, rows: Int) {
         guard fitToPhone, ref == selected else { return }
         if let current = claimed[ref], current == (cols, rows) {
             pendingSize?.cancel()
@@ -369,7 +369,7 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Gives tabs other than `kept` back their Mac size.
-    private func releaseSizes(except kept: PhoneTabRef?) {
+    private func releaseSizes(except kept: RemoteTabRef?) {
         for ref in claimed.keys where ref != kept {
             mac(ref.mac)?.send(.fit(tab: ref.tab, cols: 0, rows: 0))
             claimed[ref] = nil
@@ -381,7 +381,7 @@ final class PhoneModel: ObservableObject {
     }
 
     private func handle(_ event: TerminalEvent, tab: UUID, on mac: MacConnection) {
-        let ref = PhoneTabRef(mac: mac.id, tab: tab)
+        let ref = RemoteTabRef(mac: mac.id, tab: tab)
         switch event {
         case let .attached(cols, rows):
             if !tabs.contains(ref) {

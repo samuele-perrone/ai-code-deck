@@ -1,3 +1,4 @@
+import RemoteKit
 import SwiftTerm
 import SwiftUI
 import UIKit
@@ -8,7 +9,7 @@ import UIKit
 /// tabs keeps what was on screen.
 @MainActor
 final class PhoneTerminal: NSObject, ObservableObject, Identifiable, TerminalViewDelegate {
-    nonisolated let ref: PhoneTabRef
+    nonisolated let ref: RemoteTabRef
     let view: TerminalView
     @Published private(set) var cols = 80
     @Published private(set) var rows = 24
@@ -18,9 +19,9 @@ final class PhoneTerminal: NSObject, ObservableObject, Identifiable, TerminalVie
     /// Keystrokes typed on the phone.
     var onInput: (([UInt8]) -> Void)?
 
-    nonisolated var id: PhoneTabRef { ref }
+    nonisolated var id: RemoteTabRef { ref }
 
-    init(ref: PhoneTabRef) {
+    init(ref: RemoteTabRef) {
         self.ref = ref
         view = TerminalView(frame: CGRect(x: 0, y: 0, width: 320, height: 200),
                             font: UIFont.monospacedSystemFont(ofSize: 10, weight: .regular))
@@ -142,7 +143,7 @@ final class TerminalContainer: UIView, UIGestureRecognizerDelegate {
     var onZoom: ((CGFloat) -> Void)?
     var onTextSize: ((CGFloat) -> Void)?
     /// The columns and rows that fit this screen at `textSize`.
-    var onWantSize: ((PhoneTabRef, Int, Int) -> Void)?
+    var onWantSize: ((RemoteTabRef, Int, Int) -> Void)?
     private var pinchStart: CGFloat = 1
     private var pinching = false
 

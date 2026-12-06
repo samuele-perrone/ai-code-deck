@@ -196,6 +196,18 @@ Debug builds also read `AICODEDECK_LINK`, `AICODEDECK_SHOW`, `AICODEDECK_OPEN`,
 `AICODEDECK_NEW` (a folder), `AICODEDECK_ATTACH` and `AICODEDECK_TYPE` from the environment (pass them to the simulator as
 `SIMCTL_CHILD_…`) to link, open a tab or session and type without tapping.
 
+## Other Macs and the iPad
+
+The iOS app is universal: on an iPad (or any wide screen) the list sits beside
+the terminal. A Mac can also work in another Mac's sessions, say a Mac mini at
+home: on the Mac mini turn on Settings → Remote Access (and Keep this Mac
+awake), click Show QR Code, then Copy Link; on the other Mac open File → Remote
+Macs (⇧⌘R) and paste it. The Remote Macs window lists that Mac's tabs and
+sessions, opens them as terminals sized for its own window, and sends dropped
+files over. The connection code (`MacConnection`, `LinkedMac`, `RemoteTabRef`)
+lives in RemoteKit and is shared by the iOS app and the Mac's
+`Remote/RemoteMacs.swift`.
+
 ## The relay
 
 `relay/` is a Cloudflare Worker with one Durable Object room per Mac. The Mac keeps
