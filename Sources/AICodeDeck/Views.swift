@@ -452,10 +452,13 @@ struct TabChip: View {
             Group {
                 if tab.exitMessage != nil {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                } else if tab.busy {
-                    ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: "terminal").foregroundStyle(.secondary)
+                    // Orange while the agent works, green when it waits for you.
+                    Circle()
+                        .fill(tab.busy ? Color.orange : Color.green)
+                        .frame(width: 8, height: 8)
+                        .help(tab.busy ? "Working" : "Waiting for you")
+                        .accessibilityLabel(tab.busy ? "Working" : "Waiting for you")
                 }
             }
             .frame(width: 14, height: 14)
