@@ -23,7 +23,7 @@ Formerly named ClaudeDeck.
 - macOS 14 or later, Apple Silicon or Intel
 - Signed and notarised, so it opens without a warning
 - Needs [Claude Code](https://claude.com/claude-code) installed and signed in
-- Free and open source; it reads only local files and sends nothing anywhere
+- Free and open source; it reads only local files and sends nothing anywhere unless you turn on Remote Access, which is encrypted end to end
 
 ## Features
 
