@@ -44,6 +44,9 @@ targets:
         CFBundleDisplayName: AI Code Deck
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only standard encryption (TLS and Apple's CryptoKit), which is
+        # exempt, so App Store Connect skips the export compliance question.
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: ""
         UIApplicationSceneManifest:
