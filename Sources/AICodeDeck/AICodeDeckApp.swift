@@ -46,6 +46,7 @@ struct AICodeDeckApp: App {
                 Button("Previous Tab") { model.cycleTab(by: -1) }
                     .keyboardShortcut("[", modifiers: [.command, .shift])
             }
+            FindCommands(model: model)
         }
 
         Window("Remote Macs", id: "remote-macs") {
