@@ -17,7 +17,7 @@ Formerly named ClaudeDeck.
 
 ## Download
 
-**[Download the latest release](https://github.com/sam-perrone/ai-code-deck/releases/latest)**
+**[Download the latest release](https://github.com/samuele-perrone/ai-code-deck/releases/latest)**
 (`AI-Code-Deck-<version>.dmg`), open it and drag AI Code Deck to Applications.
 
 - macOS 14 or later, Apple Silicon or Intel
