@@ -47,6 +47,7 @@ struct AICodeDeckApp: App {
                     .keyboardShortcut("[", modifiers: [.command, .shift])
             }
             FindCommands(model: model)
+            ZoomCommands()
         }
 
         Window("Remote Macs", id: "remote-macs") {
@@ -81,6 +82,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let model = self?.model,
                   event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
                   let key = event.charactersIgnoringModifiers else { return event }
+            // ⌘= zooms in too, as in other Mac apps (the menu shows ⌘+).
+            if key == "=" {
+                TerminalZoom.bigger()
+                return nil
+            }
             if event.window?.title == "Remote Macs" {
                 // The same keys for the tabs open from other Macs.
                 let remote = model.remoteMacs

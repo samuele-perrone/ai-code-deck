@@ -351,7 +351,6 @@ final class RemoteTerminal: NSObject, ObservableObject, TerminalViewDelegate {
         self.ref = ref
         view = DropTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         super.init()
-        view.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         view.nativeBackgroundColor = Theme.terminalBackground
         view.nativeForegroundColor = Theme.terminalForeground
         view.caretColor = Theme.terminalForeground

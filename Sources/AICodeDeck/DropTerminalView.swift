@@ -21,14 +21,32 @@ final class DropTerminalView: TerminalView {
         return q
     }()
 
+    private var zoomObserver: NSObjectProtocol?
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         registerDropTypes()
+        followZoom()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         registerDropTypes()
+        followZoom()
+    }
+
+    deinit {
+        if let zoomObserver { NotificationCenter.default.removeObserver(zoomObserver) }
+    }
+
+    /// Takes the text size of View → Bigger / Smaller now and whenever it changes.
+    private func followZoom() {
+        font = TerminalZoom.font
+        zoomObserver = NotificationCenter.default.addObserver(
+            forName: TerminalZoom.changed, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.font = TerminalZoom.font }
+        }
     }
 
     private func registerDropTypes() {

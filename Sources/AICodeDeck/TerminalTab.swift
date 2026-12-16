@@ -52,7 +52,6 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable, TerminalViewD
 
         bridge.onExit = { [weak self] code in self?.processTerminated(exitCode: code) }
         bridge.onFailure = { [weak self] error in self?.processFailedToStart(error) }
-        view.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         view.nativeBackgroundColor = Theme.terminalBackground
         view.nativeForegroundColor = Theme.terminalForeground
         view.caretColor = Theme.terminalForeground
